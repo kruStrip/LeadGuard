@@ -39,6 +39,7 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 TELEGRAM_API_IP = os.environ.get("TELEGRAM_API_IP", "").strip()
 
 USER_AGENT = "LeadGuardWatchdog/1.0"
+MODE_LABELS = {"timer": "по расписанию", "test": "ручной тест"}
 
 
 def _utc_now() -> str:
@@ -53,24 +54,24 @@ def check_health(url: str) -> tuple[bool, str]:
             status = response.status
             body = response.read(8192)
     except urllib.error.HTTPError as exc:
-        return False, f"HTTP {exc.code} from {url}"
+        return False, f"HTTP {exc.code} от {url}"
     except Exception as exc:
         return False, f"{type(exc).__name__}: {exc}"
 
     if status != 200:
-        return False, f"HTTP {status} from {url}"
+        return False, f"HTTP {status} от {url}"
 
     try:
         payload = json.loads(body)
     except ValueError:
-        return False, f"HTTP {status} with a non-JSON body"
+        return False, f"HTTP {status}: ответ не в формате JSON"
 
     if payload.get("ok") is not True or payload.get("status") != "ready":
-        return False, f"unhealthy payload: {json.dumps(payload, ensure_ascii=False)[:300]}"
+        return False, f"нездоровый ответ: {json.dumps(payload, ensure_ascii=False)[:300]}"
 
     database = payload.get("database") or {}
     if database.get("ok") is not True:
-        return False, "readiness endpoint reports the database is not ready"
+        return False, "проверка готовности сообщает, что база данных не готова"
 
     return True, "ok"
 
@@ -171,12 +172,12 @@ def handler(event: dict | None, context: object | None = None) -> dict:
         return {"ok": True, "target": target, "checked_at": checked_at}
 
     message = (
-        f"🔴 LeadGuard {WATCHDOG_ENVIRONMENT}: health check FAILED\n"
+        f"🔴 LeadGuard {WATCHDOG_ENVIRONMENT}: проверка доступности НЕ ПРОЙДЕНА\n"
         f"URL: {target}\n"
-        f"Reason: {detail}\n"
-        f"Time: {checked_at}\n"
-        f"Mode: {invocation}\n"
-        "The VM, network, API, or PostgreSQL may be down."
+        f"Причина: {detail}\n"
+        f"Время: {checked_at}\n"
+        f"Режим: {MODE_LABELS.get(invocation, invocation)}\n"
+        "Возможны проблемы с ВМ, сетью, API или PostgreSQL."
     )
     telegram_ok, telegram_detail = send_telegram(message)
     print(

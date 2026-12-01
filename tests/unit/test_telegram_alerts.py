@@ -121,7 +121,7 @@ def test_new_firing_and_recovery_are_emitted_once() -> None:
 
     firing_state, firing_messages = plan_notifications(state, [alert], NOW)
     assert len(firing_messages) == 1
-    assert firing_messages[0].startswith("🔥 LeadGuard: FIRING")
+    assert firing_messages[0].startswith("🔥 LeadGuard: АЛЕРТ СРАБОТАЛ")
     assert "LeadGuardApiDown" in firing_messages[0]
 
     unchanged_state, unchanged_messages = plan_notifications(firing_state, [alert], NOW)
@@ -130,7 +130,7 @@ def test_new_firing_and_recovery_are_emitted_once() -> None:
 
     recovered_state, recovered_messages = plan_notifications(unchanged_state, [], NOW)
     assert len(recovered_messages) == 1
-    assert recovered_messages[0].startswith("✅ LeadGuard: RECOVERED")
+    assert recovered_messages[0].startswith("✅ LeadGuard: ВОССТАНОВЛЕНО")
     assert "LeadGuardApiDown" in recovered_messages[0]
     assert recovered_state.alerts == {}
 
@@ -144,21 +144,21 @@ def test_pending_alert_is_not_reported_until_firing() -> None:
     firing = _alert(state="firing")
     state, messages = plan_notifications(state, [firing], NOW)
     assert len(messages) == 1
-    assert "FIRING" in messages[0]
+    assert "АЛЕРТ СРАБОТАЛ" in messages[0]
 
 
 def test_message_formats_include_annotations_and_utc_time() -> None:
     firing = format_firing(_alert())
-    assert "Severity: critical" in firing
-    assert "Since: 2026-12-01 11:58 UTC" in firing
-    assert "Summary: LeadGuard API is not scrapeable" in firing
+    assert "Важность: критично" in firing
+    assert "Активен с: 2026-12-01 11:58 UTC" in firing
+    assert "Кратко: LeadGuard API is not scrapeable" in firing
 
     recovery = format_recovery({"name": "LeadGuardApiDown", "severity": "critical"})
-    assert "RECOVERED" in recovery
+    assert "ВОССТАНОВЛЕНО" in recovery
     assert "LeadGuardApiDown" in recovery
 
     baseline = format_baseline([])
-    assert "Активных firing-алертов нет" in baseline
+    assert "Активных алертов нет" in baseline
 
 
 def test_state_round_trip(tmp_path: Path) -> None:

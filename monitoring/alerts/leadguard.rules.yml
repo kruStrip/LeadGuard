@@ -8,8 +8,8 @@ groups:
           severity: critical
           service: leadguard
         annotations:
-          summary: "LeadGuard API is not scrapeable"
-          description: "The API target has been down for 2 minutes. Check systemd and Nginx, then use the local smoke test."
+          summary: "API LeadGuard недоступен для сбора метрик"
+          description: "Цель API недоступна 2 минуты. Проверьте systemd и Nginx, затем выполните локальный smoke-тест."
 
       - alert: LeadGuardReadinessFailing
         expr: probe_success{job="leadguard-ready"} == 0
@@ -18,8 +18,8 @@ groups:
           severity: critical
           service: leadguard
         annotations:
-          summary: "LeadGuard readiness probe failed"
-          description: "The application cannot reach PostgreSQL or its storage backend."
+          summary: "Проверка готовности LeadGuard не проходит"
+          description: "Приложение не может подключиться к PostgreSQL или хранилищу."
 
       - alert: LeadGuardDatabaseMetricFailed
         expr: leadguard_db_up == 0
@@ -28,8 +28,8 @@ groups:
           severity: critical
           service: leadguard
         annotations:
-          summary: "Monitoring cannot query PostgreSQL"
-          description: "Database-backed monitoring gauges are unavailable. Check /health/ready and PostgreSQL."
+          summary: "Мониторинг не может опросить PostgreSQL"
+          description: "Метрики на основе базы данных недоступны. Проверьте /health/ready и PostgreSQL."
 
   - name: leadguard-delivery
     rules:
@@ -40,8 +40,8 @@ groups:
           severity: warning
           service: leadguard
         annotations:
-          summary: "Outbox backlog is growing"
-          description: "More than 50 outbox jobs are pending for 10 minutes. Check publisher and delivery workers."
+          summary: "Очередь outbox растёт"
+          description: "Более 50 заданий outbox ожидают 10 минут. Проверьте publisher и delivery-воркеры."
 
       - alert: LeadGuardOldestQueueItem
         expr: leadguard_queue_oldest_ready_seconds > 300
@@ -50,8 +50,8 @@ groups:
           severity: warning
           service: leadguard
         annotations:
-          summary: "Oldest ready outbox item is older than 5 minutes"
-          description: "Delivery throughput or the CRM may be degraded."
+          summary: "Старейший готовый элемент outbox старше 5 минут"
+          description: "Пропускная способность доставки или CRM может быть снижена."
 
       - alert: LeadGuardUnknownDelivery
         expr: increase(leadguard_delivery_outcomes_total{outcome="unknown"}[10m]) > 0
@@ -60,8 +60,8 @@ groups:
           severity: warning
           service: leadguard
         annotations:
-          summary: "Ambiguous delivery outcomes detected"
-          description: "Reconciliation must confirm these leads before any retry. Inspect incidents and delivery attempts."
+          summary: "Обнаружены неоднозначные результаты доставки"
+          description: "Сверка должна подтвердить эти лиды до любого повтора. Проверьте инциденты и попытки доставки."
 
       - alert: LeadGuardOpenSev1Incident
         expr: leadguard_open_incidents{severity="SEV1"} > 0
@@ -70,8 +70,8 @@ groups:
           severity: critical
           service: leadguard
         annotations:
-          summary: "An open SEV1 incident exists"
-          description: "Open the incident page, read facts and hypotheses, and do not retry blindly."
+          summary: "Есть открытый инцидент SEV1"
+          description: "Откройте страницу инцидента, изучите факты и гипотезы и не повторяйте попытки вслепую."
 
   - name: leadguard-workers
     rules:
@@ -82,8 +82,8 @@ groups:
           severity: critical
           service: leadguard
         annotations:
-          summary: "A LeadGuard worker heartbeat is stale"
-          description: "A publisher, delivery, checks or reconciliation worker stopped reporting for more than 3 minutes."
+          summary: "Heartbeat воркера LeadGuard устарел"
+          description: "Publisher, delivery, checks или reconciliation воркер не отчитывался более 3 минут."
 
       - alert: LeadGuardWorkerHeartbeatMissing
         expr: absent(leadguard_worker_heartbeat_age_seconds)
@@ -92,8 +92,8 @@ groups:
           severity: critical
           service: leadguard
         annotations:
-          summary: "No LeadGuard worker heartbeat is visible"
-          description: "No worker has recorded a heartbeat. Check the four worker units and the shared database."
+          summary: "Не видно ни одного heartbeat воркера LeadGuard"
+          description: "Ни один воркер не записал heartbeat. Проверьте четыре воркер-юнита и общую базу данных."
 
       - alert: LeadGuardCheckStale
         expr: leadguard_check_freshness_seconds > 900
@@ -102,8 +102,8 @@ groups:
           severity: warning
           service: leadguard
         annotations:
-          summary: "Platform check results are stale"
-          description: "The checks worker has not produced fresh evidence. Do not treat stale results as healthy."
+          summary: "Результаты проверок платформы устарели"
+          description: "Воркер проверок не выдал свежих данных. Не считайте устаревшие результаты здоровыми."
 
       - alert: LeadGuardReconciliationStale
         expr: leadguard_worker_heartbeat_age_seconds{component="reconcile"} > 900
@@ -112,8 +112,8 @@ groups:
           severity: warning
           service: leadguard
         annotations:
-          summary: "Reconciliation has not run recently"
-          description: "Unknown delivery outcomes must not accumulate without verification."
+          summary: "Сверка давно не запускалась"
+          description: "Неоднозначные результаты доставки не должны накапливаться без проверки."
 
   - name: leadguard-errors
     rules:
@@ -128,5 +128,5 @@ groups:
           severity: warning
           service: leadguard
         annotations:
-          summary: "More than 5% of HTTP responses are 5xx"
-          description: "Inspect structured logs by request_id and the readiness endpoint."
+          summary: "Более 5% HTTP-ответов — 5xx"
+          description: "Проверьте структурированные логи по request_id и endpoint готовности."

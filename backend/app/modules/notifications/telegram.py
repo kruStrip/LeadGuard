@@ -125,8 +125,23 @@ def _utc(value: str) -> str:
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
-        return value or "unknown"
+        return value or "неизвестно"
     return parsed.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+SEVERITY_LABELS = {
+    "critical": "критично",
+    "warning": "предупреждение",
+    "info": "информация",
+    "unknown": "неизвестно",
+}
+
+
+def _severity(value: str) -> str:
+    key = (value or "").strip().lower()
+    if not key:
+        return "неизвестно"
+    return SEVERITY_LABELS.get(key, value)
 
 
 def _trim(text: str) -> str:
@@ -137,17 +152,17 @@ def _trim(text: str) -> str:
 
 def format_firing(alert: Alert) -> str:
     lines = [
-        "🔥 LeadGuard: FIRING",
-        f"Alert: {alert.name}",
-        f"Severity: {alert.severity}",
-        f"Since: {_utc(alert.active_at)}",
+        "🔥 LeadGuard: АЛЕРТ СРАБОТАЛ",
+        f"Алерт: {alert.name}",
+        f"Важность: {_severity(alert.severity)}",
+        f"Активен с: {_utc(alert.active_at)}",
     ]
     summary = alert.annotations.get("summary")
     description = alert.annotations.get("description")
     if summary:
-        lines.append(f"Summary: {summary}")
+        lines.append(f"Кратко: {summary}")
     if description:
-        lines.append(f"Description: {description}")
+        lines.append(f"Описание: {description}")
     return _trim("\n".join(lines))
 
 
@@ -155,10 +170,10 @@ def format_recovery(record: Mapping[str, str]) -> str:
     return _trim(
         "\n".join(
             [
-                "✅ LeadGuard: RECOVERED",
-                f"Alert: {record.get('name', 'unknown')}",
-                f"Severity: {record.get('severity', 'unknown')}",
-                f"Was firing since: {_utc(record.get('active_at', ''))}",
+                "✅ LeadGuard: ВОССТАНОВЛЕНО",
+                f"Алерт: {record.get('name', 'неизвестно')}",
+                f"Важность: {_severity(record.get('severity', 'unknown'))}",
+                f"Был активен с: {_utc(record.get('active_at', ''))}",
             ]
         )
     )
@@ -166,12 +181,12 @@ def format_recovery(record: Mapping[str, str]) -> str:
 
 def format_baseline(firing: list[Alert]) -> str:
     if not firing:
-        return "✅ LeadGuard: Telegram-алерты подключены. Активных firing-алертов нет."
+        return "✅ LeadGuard: Telegram-алерты подключены. Активных алертов нет."
     names = ", ".join(sorted({alert.name for alert in firing}))
     return (
         "✅ LeadGuard: Telegram-алерты подключены. "
-        f"Сейчас firing: {len(firing)} ({names}). "
-        "Дальше буду присылать только новые срабатывания и recovery."
+        f"Сейчас активны: {len(firing)} ({names}). "
+        "Дальше буду присылать только новые срабатывания и восстановления."
     )
 
 
