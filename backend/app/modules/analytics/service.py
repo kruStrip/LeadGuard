@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from statistics import quantiles
+from typing import cast
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -151,16 +152,21 @@ def default_period(days: int = 7) -> tuple[datetime, datetime]:
 
 def daily_series(db: Session, company_id: uuid.UUID, since: datetime, until: datetime) -> list[dict]:
     day = sa.func.date_trunc("day", Lead.received_at).label("day")
-    rows = db.execute(
-        sa.select(day, Lead.status, sa.func.count(Lead.id))
-        .where(
-            Lead.company_id == company_id,
-            Lead.received_at >= since,
-            Lead.received_at <= until,
-        )
-        .group_by(day, Lead.status)
-        .order_by(day)
-    ).all()
+    # The result is a sequence of row tuples; state the shape explicitly so
+    # mypy on every supported Python version can type the unpacking below.
+    rows = cast(
+        list[tuple[datetime, str, int]],
+        db.execute(
+            sa.select(day, Lead.status, sa.func.count(Lead.id))
+            .where(
+                Lead.company_id == company_id,
+                Lead.received_at >= since,
+                Lead.received_at <= until,
+            )
+            .group_by(day, Lead.status)
+            .order_by(day)
+        ).all(),
+    )
     buckets: dict[str, dict[str, int]] = {}
     for value, status, count in rows:
         key = value.date().isoformat()
