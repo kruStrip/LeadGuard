@@ -14,7 +14,7 @@
 | Service account | `ajellufr8v3jk5kehquv` | `leadguard-watchdog` |
 | Lockbox-секрет | `e6qaejjsukq3ref8pruk` | `leadguard-watchdog`, версия `e6qvch5ajvfmej1v66ht` |
 | Cloud Function | `d4ehdvhoeocul0keham9` | `leadguard-watchdog` |
-| Версия функции | `d4ee4odgs3s7pqhebqag` | `python312`, 128 МБ, 30 с (после ruff/mypy-чистки; предыдущая — `d4esc0tbuq3v00u340d7`) |
+| Версия функции | `d4ejmjmgos2do9gohijq` | `python312`, 128 МБ, 30 с (русские сообщения; предыдущая — `d4ee4odgs3s7pqhebqag`) |
 | Timer-триггер | `a1s2pj29fsv2h41p6qbg` | `leadguard-watchdog-5m`, cron `0/5 * * * ? *`, `ACTIVE` |
 
 Права SA: `lockbox.payloadViewer` на секрете и `functions.functionInvoker` на
@@ -91,3 +91,21 @@ Watchdog ходит с `User-Agent: LeadGuardWatchdog/1.0`. Тики по рас
 - Watchdog проверяет публичный контур, а не loopback БД напрямую: при живом
   домене это эквивалентно проверке API+PostgreSQL, т.к. `/health/ready`
   возвращает `200` только при рабочей БД.
+
+## 7. Русский текст сообщений
+
+С версии `d4ejmjmgos2do9gohijq` сообщение об отказе формируется по-русски:
+`проверка доступности НЕ ПРОЙДЕНА`, `Причина`, `Время`, `Режим`; причины
+`HTTP … от …` и `ответ не в формате JSON` также переведены.
+
+```text
+$ yc serverless function invoke --name leadguard-watchdog \
+    --data '{"test": true, "target_url": "https://example.invalid/health"}'
+{"ok": false,
+ "reason": "не удалось разрешить имя хоста ([Errno -2] Name or service not known)",
+ "checked_at": "2026-12-01T20:24:47+00:00",
+ "telegram_ok": true}
+```
+
+Полное доказательство, включая формат `leadguard-alerts`:
+[`docs/evidence/telegram-russian.md`](telegram-russian.md).
