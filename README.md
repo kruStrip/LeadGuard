@@ -29,7 +29,7 @@ LeadGuard — учебно-практический B2B-сервис, котор
 | BI | SQL-представления и API-аналитика с явным контролем знаменателей |
 | AI | Пять фиксированных ролей с read-only tenant-scoped инструментами; детерминированный адаптер по умолчанию |
 | Инфраструктура | Terraform для Yandex Cloud (без автоматического `apply`), systemd, Nginx, автоматический backup с off-site копией, Prometheus на VM, deploy-скрипт, CI/CD, runbooks |
-| Тесты | 189 тестов на реальном PostgreSQL: unit, integration, contract, security, E2E; пройдены локально и на облачной VM (исторический прогон 174 на `62a6674`) |
+| Тесты | 189 тестов на реальном PostgreSQL: unit, integration, contract, security, E2E; пройдены локально и на облачной VM (исторический прогон 174 на `9e80688`) |
 
 ## Стек
 
@@ -121,7 +121,7 @@ Seed создаёт 3 компании, 9 пользователей, 5 исто
 .venv/bin/python -m pytest
 ```
 
-Фактический результат текущей ревизии: **189 passed, 1 warning** локально за 75.41 с (Python 3.14) и на облачной VM за 103.13 с (Python 3.12.3, ревизия `a0dddc5`, временная тестовая БД); на `b09fb7d` локально — 174 passed, на `62a6674` на VM — 174 passed. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
+Фактический результат текущей ревизии: **189 passed, 1 warning** локально за 75.41 с (Python 3.14) и на облачной VM за 103.13 с (Python 3.12.3, ревизия `25cd41f`, временная тестовая БД); на `21c795e` локально — 174 passed, на `9e80688` на VM — 174 passed. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
 
 ## CI/CD
 

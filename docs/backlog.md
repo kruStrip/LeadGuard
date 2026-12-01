@@ -25,7 +25,7 @@
 | LG-B-05 | RBAC и tenant isolation | F06 | DONE | `permissions.py`, `test_tenant.py` (7) |
 | LG-B-06 | Seed 3 компании/5 источников/1000 заявок | F01 | DONE | `app/seed.py`, `var/seed-summary.json` |
 | LG-B-07 | CI: ruff, mypy, pytest | все | DONE (локально) | `.github/workflows/ci.yml`; GitHub Actions не запускался |
-| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 189 passed (VM, `a0dddc5`) |
+| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 189 passed (VM, `25cd41f`) |
 
 ## Инкремент C — вертикальный срез (этапы 3–4)
 
@@ -73,7 +73,7 @@
 | LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (VM, loopback + Telegram) | Prometheus/node/blackbox на VM, 4 target `up`; Alertmanager нет, `leadguard-alerts` доставляет firing/recovery в Telegram (baseline и тест доставлены) |
 | LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API), BLOCKED (DataLens) | analytics API; DataLens не подключён |
 | LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (deterministic), BLOCKED (cloud model) | `test_agents.py` (10) |
-| LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply + deploy pipeline) | VM/SG/VPC развёрнуты; bare remote `/srv/leadguard.git`; релиз `85ac036` через `deploy.sh`; см. `docs/costs.md` |
+| LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply + deploy pipeline) | VM/SG/VPC развёрнуты; bare remote `/srv/leadguard.git`; релиз `939603e` через `deploy.sh`; см. `docs/costs.md` |
 | LG-F-09 | amoCRM adapter | P2 | DONE (real account) | `tests/contract/test_amocrm_adapter.py` (24); `check_connection` HTTP 200; доставка в сделку `16828203` — `accepted:verified`; см. `docs/evidence/acceptance-run.md` §10 |
 
 ## Инкремент G — защита данных (этап 11)
@@ -89,7 +89,7 @@
 
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
-| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 189 passed на VM (`a0dddc5`) и локально; p95 180.8 ms; failure drill PASS |
+| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 189 passed на VM (`25cd41f`) и локально; p95 180.8 ms; failure drill PASS |
 | LG-H-02 | Матрица F/N с фактическими результатами | все | DONE | `docs/acceptance.md`, evidence |
 | LG-H-03 | README, API, runbooks, презентация | все | DONE | docs suite, `presentation.md` |
 | LG-H-04 | Демо-сценарий и резервная запись | F10 | DONE (сценарий/план) | `docs/demo.md`; запись не приложена |
@@ -117,4 +117,4 @@
 | H | 4 | 0 | 0 |
 | I | 1 | 0 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `62a6674` — 174 passed, ранее на `85ac036` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup. Cloud Function, DataLens/Monium, managed PostgreSQL/S3-бэкенд документов, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH остаются `BLOCKED`/`NOT RUN`. Публичный TLS подготовлен и ждёт A-записи домена — это осознанное отклонение от N01, а не выполненный пункт.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `9e80688` — 174 passed, ранее на `939603e` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup. Cloud Function, DataLens/Monium, managed PostgreSQL/S3-бэкенд документов, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH остаются `BLOCKED`/`NOT RUN`. Публичный TLS подготовлен и ждёт A-записи домена — это осознанное отклонение от N01, а не выполненный пункт.

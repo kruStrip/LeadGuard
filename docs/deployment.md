@@ -354,11 +354,11 @@ sudo APP_DIR=/opt/leadguard SMOKE_PASSWORD='<demo-admin-password>' \
 7. перезапускает шесть сервисов (если `leadguard-alerts` установлен), проверяет `is-active`, печатает журнал при падении;
 8. запускает smoke test (с `METRICS_TOKEN`, если он есть в env).
 
-Фактический прогон 2026-12-01 на ревизии `85ac036`:
+Фактический прогон 2026-12-01 на ревизии `939603e`:
 
 ```text
-current release: 05448a6
-target release:  85ac036
+current release: 3dc8676
+target release:  939603e
 migrations applied
 health/live: 200
 health/ready: 200
@@ -367,12 +367,12 @@ api/leads: 200
 web/app: 200
 metrics: 200
 SMOKE TEST PASSED
-release 85ac036 deployed and smoke-tested
+release 939603e deployed and smoke-tested
 ```
 
-Проверка кода перед релизом на VM: `pytest` — **189 passed** на ревизии с Telegram-нотификатором (см. `docs/evidence/acceptance-run.md`); исторический прогон на `62a6674` — 174 passed.
+Проверка кода перед релизом на VM: `pytest` — **189 passed** на ревизии с Telegram-нотификатором (см. `docs/evidence/acceptance-run.md`); исторический прогон на `9e80688` — 174 passed.
 
-Релиз `b09fb7d` с amoCRM-адаптером развёрнут тем же `scripts/deploy.sh master --yes` 2026-12-01: миграции применились, smoke-тест — все 200, `SMOKE TEST PASSED`. На ревизии `b09fb7d` — 174 passed, из них 24 контрактных теста адаптера; на VM выполнены smoke и проверка `check_connection` к реальному аккаунту (HTTP 200). Токен передан только в `/etc/leadguard/leadguard.env`, вне Git и логов.
+Релиз `21c795e` с amoCRM-адаптером развёрнут тем же `scripts/deploy.sh master --yes` 2026-12-01: миграции применились, smoke-тест — все 200, `SMOKE TEST PASSED`. На ревизии `21c795e` — 174 passed, из них 24 контрактных теста адаптера; на VM выполнены smoke и проверка `check_connection` к реальному аккаунту (HTTP 200). Токен передан только в `/etc/leadguard/leadguard.env`, вне Git и логов.
 
 ### AutoSSH и TLS
 

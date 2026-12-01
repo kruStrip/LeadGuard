@@ -120,7 +120,7 @@
 - Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
 - Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и шестью systemd-сервисами. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 189 passed локально и 189 passed на VM (`a0dddc5`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup в Object Storage, Lockbox для ключей backup и подготовленный публичный TLS (ждёт A-записи домена). Не развёрнуты: managed PostgreSQL, Cloud Function, DataLens/Monium; AutoSSH не заявляется, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет; публичный веб — осознанное отклонение от N01.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и шестью systemd-сервисами. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 189 passed локально и 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup в Object Storage, Lockbox для ключей backup и подготовленный публичный TLS (ждёт A-записи домена). Не развёрнуты: managed PostgreSQL, Cloud Function, DataLens/Monium; AutoSSH не заявляется, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет; публичный веб — осознанное отклонение от N01.
 
 ---
 
@@ -157,12 +157,12 @@
 
 - `ruff` — PASS;
 - `mypy` — 73 файла, PASS;
-- `pytest` локально на текущей ревизии — **189 passed**, 1 warning, 75.41 s; на облачной VM (`a0dddc5`) — **189 passed**, 103.13 s (на `62a6674` было 174);
+- `pytest` локально на текущей ревизии — **189 passed**, 1 warning, 75.41 s; на облачной VM (`25cd41f`) — **189 passed**, 103.13 s (на `9e80688` было 174);
 - restore drill — PASS, контрольные count и SHA-256 совпали, RTO 1 с;
 - load test на VM — 200/200 ok, p95 **180.8 мс**, 85.88 rps;
 - автоматический backup — артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`);
 - аварийные учения — readiness 503, алерты `firing` и recovery; Telegram-канал доставил baseline и тестовое сообщение;
-- реальная amoCRM — PASS: `check_connection` 200, сделка `16828203` доставлена и сверена (`accepted:verified`); локально `b09fb7d` — 174 passed.
+- реальная amoCRM — PASS: `check_connection` 200, сделка `16828203` доставлена и сверена (`accepted:verified`); локально `21c795e` — 174 passed.
 
 **Не подтверждено:**
 
@@ -189,7 +189,7 @@
 
 - рабочий продукт локально и на закрытой облачной VM;
 - честные границы;
-- воспроизводимые тесты — 189 passed локально и на VM (`a0dddc5`);
+- воспроизводимые тесты — 189 passed локально и на VM (`25cd41f`);
 - инфраструктура развёрнута: мониторинг, backup, контролируемые релизы;
 - managed-контур, публичный TLS и реальная CRM — следующие шаги, а не выданное за факт.
 

@@ -1,7 +1,7 @@
 # LeadGuard — приёмка и протокол результатов
 
 **Правило:** статус PASS ставится только после фактического выполнения. Неподтверждённое — PENDING/BLOCKED/NOT RUN. Артефакты — в `docs/evidence/` и CI-логах, без секретов.
-**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM на текущей ревизии `a0dddc5` — **189 passed** за 103.13 с (на `62a6674` было 174, на `85ac036` — 150), локально — **189 passed** за 75.41 с. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`); Telegram-алерты проверены фактической доставкой. Off-site backup в Object Storage настроен и проверен восстановлением (`OFFSITE_RESTORE_VERIFIED`). Публичный TLS подготовлен (конфиги, SG, сертификат-бот), но не выпущен: A-запись домена ещё не добавлена. Production-режим приложения не заявляется.
+**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM на текущей ревизии `25cd41f` — **189 passed** за 103.13 с (на `9e80688` было 174, на `939603e` — 150), локально — **189 passed** за 75.41 с. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`); Telegram-алерты проверены фактической доставкой. Off-site backup в Object Storage настроен и проверен восстановлением (`OFFSITE_RESTORE_VERIFIED`). Публичный TLS подготовлен (конфиги, SG, сертификат-бот), но не выпущен: A-запись домена ещё не добавлена. Production-режим приложения не заявляется.
 
 ## 1. Матрица F01–F10, N01–N05, P2
 
@@ -55,9 +55,9 @@
 ruff check backend simulators tests functions scripts → All checks passed!
 mypy backend                                          → Success: no issues found in 73 source files
 pytest (локально, Python 3.14, текущая ревизия)       → 189 passed, 1 warning in 75.41s
-pytest (VM, Python 3.12.3, текущая ревизия a0dddc5)   → 189 passed, 1 warning in 103.13s
-pytest (VM, Python 3.12.3, ревизия 62a6674, история)  → 174 passed, 1 warning in 103.49s
-pytest (VM, Python 3.12.3, ревизия 85ac036, история)  → 150 passed, 1 warning in 88.26s
+pytest (VM, Python 3.12.3, текущая ревизия 25cd41f)   → 189 passed, 1 warning in 103.13s
+pytest (VM, Python 3.12.3, ревизия 9e80688, история)  → 174 passed, 1 warning in 103.49s
+pytest (VM, Python 3.12.3, ревизия 939603e, история)  → 150 passed, 1 warning in 88.26s
 terraform fmt -check -recursive infrastructure/terraform → exit 0
 terraform validate                                    → Success! The configuration is valid.
 backup_check.sh (локально)                            → RESTORE VERIFIED: critical row counts match
@@ -66,8 +66,8 @@ load_test.py (облачная VM, loopback)                  → p95 180.8 ms, 
 backup_check.sh (облачная VM, локальный PostgreSQL)   → RESTORE VERIFIED, counts match, RTO 1 s
 leadguard-backup.timer + restore артефакта            → BACKUP_ARTIFACT_VERIFIED, 1000 leads
 smoke_test.py (облачная VM)                           → health/live, health/ready, login, api/leads, web/app, metrics = 200
-deploy.sh master (ревизия 85ac036)                    → release deployed and smoke-tested
-pytest (локально, ревизия b09fb7d)                    → 174 passed, 1 warning
+deploy.sh master (ревизия 939603e)                    → release deployed and smoke-tested
+pytest (локально, ревизия 21c795e)                    → 174 passed, 1 warning
 amoCRM contract (локально)                            → 24 passed (httpx.MockTransport)
 amoCRM check_connection (VM → meowk.amocrm.ru)        → verified, HTTP 200
 amoCRM synthetic delivery (VM)                        → DELIVERED, crm_id 16828203, accepted:verified

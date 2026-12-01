@@ -2,7 +2,7 @@
 
 **Дата среза:** 2026-12-01
 **Репозиторий:** `/home/kate/LeadGuard`
-**Локальная ревизия:** `62a6674` (плюс правки документации; история — в `git log`)
+**Локальная ревизия:** `9e80688` (плюс правки документации; история — в `git log`)
 **Окружение проверок:** Linux, Python 3.14.0 локально и 3.12.3 на VM, PostgreSQL 17 (Docker) и 16.15 (VM), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1.
 
 ## Сводка по этапам
@@ -20,7 +20,7 @@
 | 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
 | 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 12,23 ₽ покрыты грантом |
 | 11 | Безопасность, восстановление, IaC | DONE (локально + VM) | security-тесты, auto backup + restore, hardening, Terraform |
-| 12 | Тестирование и приёмка | DONE (локально + VM) | 189 passed на `a0dddc5`; p95 180.8 мс; failure drill PASS; matrix F/N |
+| 12 | Тестирование и приёмка | DONE (локально + VM) | 189 passed на `25cd41f`; p95 180.8 мс; failure drill PASS; matrix F/N |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
 | 14 | Коммерческое развитие | NOT_APPLICABLE (вне обязательного объёма) | гипотезы и ограничения в `docs/presentation.md` |
 
@@ -57,7 +57,7 @@
 ```text
 .venv/bin/python -m app.cli migrate   → migrations applied
 .venv/bin/python -m app.cli seed --force --leads 200 → 1000 leads, 5 sources, 3 companies
-.venv/bin/python -m pytest            → 174 passed (на VM, ревизия 62a6674)
+.venv/bin/python -m pytest            → 174 passed (на VM, ревизия 9e80688)
 ```
 
 **Проблемы:** при обновлении окружения контейнер PostgreSQL останавливался; восстановление — `docker start leadguard-pg` и `pg_isready`. SQLite сознательно не используется.
@@ -164,7 +164,7 @@
 - Ежедневный backup: `leadguard-backup.timer` (03:30 UTC, retention 14 дней), артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`).
 - Prometheus/node_exporter/blackbox_exporter на loopback; все target `up`. Telegram-нотификатор `leadguard-alerts` доставляет firing/recovery; Alertmanager нет, полный отказ VM снаружи не наблюдается.
 - Аварийные учения: API stop → `LeadGuardApiDown` firing и recovery; PostgreSQL stop → readiness 503 и `LeadGuardDatabaseMetricFailed` firing; оба восстановились.
-- Доставка релизов: bare-репозиторий `/srv/leadguard.git`, рабочая копия `/opt/leadguard`, релиз `85ac036` через `scripts/deploy.sh`.
+- Доставка релизов: bare-репозиторий `/srv/leadguard.git`, рабочая копия `/opt/leadguard`, релиз `939603e` через `scripts/deploy.sh`.
 - Доступ только через SSH-туннель на loopback; публичные 80/443/5432/8000 закрыты security group.
 - Фактические расходы: 12,23 ₽ за текущий период (скидка −12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ из 4 000 ₽ (до 20.01.2027); в детализации есть 1,16 ₽ SpeechKit вне LeadGuard.
 
@@ -182,7 +182,7 @@
 - `docs/backup-restore.md`, `docs/runbooks/restore.md`, `docs/security-hardening.md`.
 - Terraform не содержит секретов; state/tfvars исключены `.gitignore`.
 - Автоматический backup: `/usr/local/sbin/leadguard-backup.sh` + service/timer/tmpfiles; ежедневно 03:30 UTC, retention 14 дней, root-only `/var/backups/leadguard`; первый артефакт 549 995 B, SHA-256 `a666d4bb…fabe7`, восстановление `BACKUP_ARTIFACT_VERIFIED`.
-- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 174 passed (`62a6674`).
+- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 174 passed (`9e80688`).
 
 **Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED; WAL/PITR, off-site копия и RPO продового объёма не настроены. Restore drill и автоматический backup на локальном PostgreSQL VM выполнены.
 
@@ -190,7 +190,7 @@
 
 **Статус:** DONE для локального и облачного контура; managed RPO/RTO, AutoSSH и публичный TLS — BLOCKED.
 
-Фактический прогон на облачной VM, ревизия `62a6674`:
+Фактический прогон на облачной VM, ревизия `9e80688`:
 
 ```text
 ruff check backend simulators tests functions scripts
@@ -203,7 +203,7 @@ TEST_DATABASE_URL=… .venv/bin/python -m pytest -o addopts="--strict-markers" -
 189 passed, 1 warning in 103.13s (0:01:43)
 ```
 
-Прогон использовал временную БД `leadguard_test`; production-env не загружался. На текущей ревизии `a0dddc5` с Telegram-нотификатором локально — **189 passed** за 75.41 с, на VM — **189 passed** за 103.13 с; на ревизии `b09fb7d` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `85ac036` ранее было 150 passed.
+Прогон использовал временную БД `leadguard_test`; production-env не загружался. На текущей ревизии `25cd41f` с Telegram-нотификатором локально — **189 passed** за 75.41 с, на VM — **189 passed** за 103.13 с; на ревизии `21c795e` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `939603e` ранее было 150 passed.
 
 Дополнительные проверки:
 
@@ -212,7 +212,7 @@ scripts/backup_check.sh (VM)      → RESTORE VERIFIED, SHA-256 e3c77f…dfea, R
 leadguard-backup + temp restore   → BACKUP_ARTIFACT_VERIFIED, 1000 leads
 scripts/load_test.py (VM)         → 200/200 ok, p95 180.8 ms, p99 190.8 ms, 85.88 rps
 failure drill (API/DB stop)       → readiness 503, алерты firing и recovery ≤3 мин
-deploy.sh master                  → release 85ac036 deployed and smoke-tested
+deploy.sh master                  → release 939603e deployed and smoke-tested
 ```
 
 Непроверенное честно помечено: managed-backup/WAL и RPO near-zero — NOT RUN/BLOCKED; AutoSSH, публичный TLS и production-режим — BLOCKED (только шаблоны); Telegram-канал доставляет алерты, но полный отказ VM снаружи не наблюдается. Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.

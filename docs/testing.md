@@ -63,7 +63,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 189 passed, 1 warning in 103.13s (0:01:43)
 ```
 
-Ранее на `85ac036` без amoCRM-контракта тот же набор проходил как 150 passed за 88.26 с; на `62a6674` с amoCRM — 174 passed.
+Ранее на `939603e` без amoCRM-контракта тот же набор проходил как 150 passed за 88.26 с; на `9e80688` с amoCRM — 174 passed.
 
 Единственное предупреждение — deprecation от `starlette.testclient` про `httpx`; на результат не влияет.
 
