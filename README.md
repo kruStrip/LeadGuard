@@ -26,7 +26,7 @@ LeadGuard — учебно-практический B2B-сервис, котор
 | BI | SQL-представления и API-аналитика с явным контролем знаменателей |
 | AI | Пять фиксированных ролей с read-only tenant-scoped инструментами; детерминированный адаптер по умолчанию |
 | Инфраструктура | Terraform для Yandex Cloud (без автоматического `apply`), systemd, Nginx, автоматический backup, Prometheus на VM, deploy-скрипт, CI, runbooks |
-| Тесты | 150 тестов на реальном PostgreSQL: unit, integration, contract, security, E2E; пройдены локально и на облачной VM |
+| Тесты | 174 теста на реальном PostgreSQL: unit, integration, contract, security, E2E; пройдены локально и на облачной VM |
 
 ## Стек
 
@@ -118,7 +118,7 @@ Seed создаёт 3 компании, 9 пользователей, 5 исто
 .venv/bin/python -m pytest
 ```
 
-Фактический результат текущей ревизии: **150 passed, 1 warning in 88.26s** на облачной VM (Python 3.12.3, ревизия `85ac036`); локальный снимок до двух последних тестов — 148 passed за 32.19 с. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
+Фактический результат текущей ревизии: **174 passed, 1 warning in 103.49s** на облачной VM (Python 3.12.3, ревизия `62a6674`, временная тестовая БД); локальный снимок до двух последних тестов — 148 passed за 32.19 с, на `b09fb7d` локально — 174 passed. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
 
 ## Структура репозитория
 

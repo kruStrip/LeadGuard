@@ -55,13 +55,15 @@ $ .venv/bin/python -m pytest
 148 passed, 1 warning in 32.19s
 ```
 
-Локальный снимок сделан до двух последних тестов. Актуальный HEAD `85ac036` проверен на облачной VM (Python 3.12.3, PostgreSQL 16.15):
+Локальный снимок сделан до двух последних тестов. Актуальная ревизия `62a6674` проверена на облачной VM (Python 3.12.3, PostgreSQL 16.15) против временной БД `leadguard_test`:
 
 ```text
-$ sudo -u leadguard bash -lc 'set -a; . /etc/leadguard/leadguard-test.env; set +a; \
-    .venv/bin/python -m pytest -o addopts="--strict-markers" -q'
-150 passed, 1 warning in 88.26s (0:01:28)
+$ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
+    .venv/bin/python -m pytest -o addopts="--strict-markers" -q
+174 passed, 1 warning in 103.49s (0:01:43)
 ```
+
+Ранее на `85ac036` без amoCRM-контракта тот же набор проходил как 150 passed за 88.26 с.
 
 Единственное предупреждение — deprecation от `starlette.testclient` про `httpx`; на результат не влияет.
 
@@ -74,6 +76,7 @@ $ sudo -u leadguard bash -lc 'set -a; . /etc/leadguard/leadguard-test.env; set +
 | `tests/security/test_tenant.py` | 7 | изоляция компаний, чужие ID, RBAC |
 | `tests/security/test_auth_csrf.py` | 7 | вход, сессия, CSRF, rate limit, logout |
 | `tests/contract/test_crm_adapter.py` | 10 | контракт адаптера и режимы эмулятора |
+| `tests/contract/test_amocrm_adapter.py` | 24 | amoCRM API v4: создание, note, сверка, ошибки, токен |
 | `tests/integration/test_ingest_idempotency.py` | 8 | дубли, конфликт payload, подпись, timestamp, лимит |
 | `tests/integration/test_leads_api.py` | 8 | список/фильтры/пагинация/карточка/экспорт |
 | `tests/integration/test_outbox.py` | 5 | публикация, lease, восстановление после сбоя |
@@ -88,7 +91,7 @@ $ sudo -u leadguard bash -lc 'set -a; . /etc/leadguard/leadguard-test.env; set +
 | `tests/integration/test_source_simulator.py` | 6 | подпись, ошибки, duplicate/conflict |
 | `tests/integration/test_trace.py` | 2 | сквозной trace ID |
 | `tests/e2e/test_web.py` | 22 | вход, страницы, 403, CSRF, logout, CSP, статика |
-| **Итого** | **150** | |
+| **Итого** | **174** | |
 
 ## 5. Нагрузочный тест (локально)
 

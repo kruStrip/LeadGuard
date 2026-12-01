@@ -317,7 +317,7 @@ SMOKE TEST PASSED
 release 85ac036 deployed and smoke-tested
 ```
 
-Проверка кода перед релизом на VM: `pytest` — 150 passed (см. `docs/evidence/acceptance-run.md`).
+Проверка кода перед релизом на VM: `pytest` — 174 passed на ревизии `62a6674` (см. `docs/evidence/acceptance-run.md`).
 
 Релиз `b09fb7d` с amoCRM-адаптером развёрнут тем же `scripts/deploy.sh master --yes` 2026-12-01: миграции применились, smoke-тест — все 200, `SMOKE TEST PASSED`. Локально на этой ревизии — 174 passed, из них 24 контрактных теста адаптера; на VM выполнены smoke и проверка `check_connection` к реальному аккаунту (HTTP 200). Токен передан только в `/etc/leadguard/leadguard.env`, вне Git и логов.
 

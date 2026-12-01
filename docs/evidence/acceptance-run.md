@@ -26,14 +26,24 @@ $ .venv/bin/python -m pytest
 148 passed, 1 warning in 32.19s
 ```
 
-Это снимок локального дерева до добавления двух тестов (readiness для DB-backed метрик и пропуск сверки без CRM). Актуальная проверка выполнена на облачной VM на ревизии `85ac036`:
+Это снимок локального дерева до добавления двух тестов (readiness для DB-backed метрик и пропуск сверки без CRM). Предыдущая проверка на облачной VM:
 
 ```text
-$ cd /opt/leadguard
+$ cd /opt/leadguard   # ревизия 85ac036
 $ sudo -u leadguard bash -lc 'set -a; . /etc/leadguard/leadguard-test.env; set +a; \
     .venv/bin/python -m pytest -o addopts="--strict-markers" -q'
 150 passed, 1 warning in 88.26s (0:01:28)
 ```
+
+После добавления amoCRM-адаптера полный прогон повторён на VM на ревизии `62a6674` (2026-12-01):
+
+```text
+$ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
+    .venv/bin/python -m pytest -o addopts="--strict-markers" -q
+174 passed, 1 warning in 103.49s (0:01:43)
+```
+
+Прогон использовал временную БД `leadguard_test` (создана и удалена в ходе проверки) и не загружал production-env: боевая БД и токены не задействованы.
 
 Предупреждение: `StarletteDeprecationWarning` про `httpx` в `starlette.testclient`; не является ошибкой. Новые тесты: `test_readiness` (метрики из общей БД) и `test_reconciliation_skips_when_no_crm_is_configured`.
 
@@ -46,6 +56,7 @@ $ sudo -u leadguard bash -lc 'set -a; . /etc/leadguard/leadguard-test.env; set +
 | `tests/security/test_tenant.py` | 7 |
 | `tests/security/test_auth_csrf.py` | 7 |
 | `tests/contract/test_crm_adapter.py` | 10 |
+| `tests/contract/test_amocrm_adapter.py` | 24 |
 | `tests/integration/test_ingest_idempotency.py` | 8 |
 | `tests/integration/test_leads_api.py` | 8 |
 | `tests/integration/test_outbox.py` | 5 |
@@ -60,9 +71,9 @@ $ sudo -u leadguard bash -lc 'set -a; . /etc/leadguard/leadguard-test.env; set +
 | `tests/integration/test_source_simulator.py` | 6 |
 | `tests/integration/test_trace.py` | 2 |
 | `tests/e2e/test_web.py` | 22 |
-| **Итого** | **150** |
+| **Итого** | **174** |
 
-Таблица соответствует ревизии `85ac036`; на VM эти же 150 тестов пройдены за 88.26 с.
+Таблица соответствует ревизии `62a6674`; на VM эти же 174 теста пройдены за 103.49 с. Ранее на `85ac036` без amoCRM-контракта было 150 тестов за 88.26 с.
 
 ## 3. Terraform
 
@@ -141,7 +152,8 @@ mean_ms: 110.2
 | N02 | PASS (локально и облако) | локально p95 157.3 мс; VM p95 180.8 мс, 200/200 ok |
 | N03 | PASS (drill) | readiness 503 через ~100 мс; алерты firing ≤95 с (DB) и ~3 мин (API); RTO 1 с на 532 KB |
 | N04 | PASS (локально) | security-тесты, синтетика, ревизия |
-| N05 | PASS | бюджет 3 999 ₽, алерт активен, расход 2,20 ₽, грант 3 998 ₽ |
+| N05 | PASS | бюджет 3 999 ₽ (Active, 80%/100%), потребление 12,23 ₽ покрыто скидкой (−12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽ |
+| O1 | PASS | pytest на VM, ревизия `62a6674`: 174 passed (103.49 с), временная БД удалена |
 
 ## 8. Ограничения и следующий прогон
 
@@ -305,11 +317,15 @@ $ sudo ss -lntp | grep -E ':(9090|9100|9115)\b'
 
 ```text
 billing account  <redacted: не публикуется в Git>
-budget           LeadGuard monthly limit 3999 RUB (<budget-id>), 80%/100%, Active
-consumption      2,20 ₽ за 30 дней (консоль, 2026-12-01)
-grant            3 998 ₽ / 4 000 ₽, до 20.01.2027
+budget           LeadGuard monthly limit 3999 RUB (<budget-id>), 80%/100%, Active,
+                 период месяц, 01.12.2026–31.12.2027, текущее 0 ₽ / 3 999 ₽
+consumption      12,23 ₽ за текущий период (консоль, 2026-12-01)
+discount        -12,23 ₽, к оплате 0,00 ₽ (покрыто грантом)
+grant            3 990 ₽ / 4 000 ₽, 21.11.2026–20.01.2027
 estimate         2 994,85 ₽/мес при тарифах с НДС
 ```
+
+В детализации того же облака есть потребление вне LeadGuard — SpeechKit, 5 запросов на 1,16 ₽. Оно покрыто тем же грантом; при расчёте запаса это учтено как небольшое, но реальное совместное потребление.
 
 Расчёт: 2 vCPU × 1,24 ₽/ч × 720 = 1 785,60 ₽; 4 GB × 0,33 ₽/GB·ч × 720 = 950,40 ₽; 20 GB HDD × 0,0048 ₽/GB·ч × 720 = 69,12 ₽; IP 0,26352 ₽/ч × 720 = 189,73 ₽.
 

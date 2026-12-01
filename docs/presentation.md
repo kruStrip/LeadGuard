@@ -120,7 +120,7 @@
 - Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
 - Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и пятью systemd-сервисами. Smoke test, load test (p95 180.8 мс) и restore drill пройдены; pytest на VM — 150 passed; расходы 2,20 ₽, грант 3 998 ₽. Не развёрнуты: managed PostgreSQL, Object Storage, Cloud Function, DataLens/Monium/Lockbox; публичный TLS/AutoSSH не заявляются, внешней доставки алертов нет.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и пятью systemd-сервисами. Smoke test, load test (p95 180.8 мс) и restore drill пройдены; pytest на VM — 174 passed (`62a6674`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Не развёрнуты: managed PostgreSQL, Object Storage, Cloud Function, DataLens/Monium/Lockbox; публичный TLS/AutoSSH не заявляются, внешней доставки алертов нет.
 
 ---
 
@@ -157,7 +157,7 @@
 
 - `ruff` — PASS;
 - `mypy` — 71 файл, PASS;
-- `pytest` на облачной VM (`85ac036`) — **150 passed**, 1 warning, 88.26 s;
+- `pytest` на облачной VM (`62a6674`) — **174 passed**, 1 warning, 103.49 s;
 - restore drill — PASS, контрольные count и SHA-256 совпали, RTO 1 с;
 - load test на VM — 200/200 ok, p95 **180.8 мс**, 85.88 rps;
 - автоматический backup — артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`);
@@ -188,7 +188,7 @@
 
 - рабочий продукт локально и на закрытой облачной VM;
 - честные границы;
-- воспроизводимые тесты — 150 passed на VM;
+- воспроизводимые тесты — 174 passed на VM;
 - инфраструктура развёрнута: мониторинг, backup, контролируемые релизы;
 - managed-контур, публичный TLS и реальная CRM — следующие шаги, а не выданное за факт.
 

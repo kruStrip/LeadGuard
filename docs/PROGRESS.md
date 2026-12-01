@@ -2,7 +2,7 @@
 
 **Дата среза:** 2026-12-01
 **Репозиторий:** `/home/kate/LeadGuard`
-**Локальная ревизия:** `85ac036` (плюс правки документации; история — в `git log`)
+**Локальная ревизия:** `62a6674` (плюс правки документации; история — в `git log`)
 **Окружение проверок:** Linux, Python 3.14.0 локально и 3.12.3 на VM, PostgreSQL 17 (Docker) и 16.15 (VM), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1.
 
 ## Сводка по этапам
@@ -10,7 +10,7 @@
 | Этап | Содержание | Статус | Ключевое доказательство |
 |---|---|---|---|
 | 1 | Системное проектирование | DONE | `docs/requirements.md`, `architecture.md`, `data-model.md`, `security.md`, ADR 0001–0009 |
-| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 150 тестов |
+| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 174 теста |
 | 3 | Ядро доставки | DONE | ingest + outbox + publisher/delivery, integration-тесты |
 | 4 | CRM-интеграции | DONE (эмулятор + реальная amoCRM) | контракт адаптера, 24 contract-теста, реальная доставка в сделку `16828203` |
 | 5 | Диагностика и восстановление | DONE | правила, инциденты, retry, reconciliation, recovery-тесты |
@@ -18,9 +18,9 @@
 | 7 | Документы и автоматизация | DONE (локально) | storage adapter, quarantine, checks, Cloud Function-шаблон |
 | 8 | Наблюдаемость и BI | DONE (локально + VM), BLOCKED (DataLens) | `/metrics`, Prometheus на VM, алерты, дашборд, analytics API |
 | 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
-| 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 2,20 ₽ |
+| 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 12,23 ₽ покрыты грантом |
 | 11 | Безопасность, восстановление, IaC | DONE (локально + VM) | security-тесты, auto backup + restore, hardening, Terraform |
-| 12 | Тестирование и приёмка | DONE (локально + VM) | 150 passed на `85ac036`; p95 180.8 мс; failure drill PASS; matrix F/N |
+| 12 | Тестирование и приёмка | DONE (локально + VM) | 174 passed на `62a6674`; p95 180.8 мс; failure drill PASS; matrix F/N |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
 | 14 | Коммерческое развитие | NOT_APPLICABLE (вне обязательного объёма) | гипотезы и ограничения в `docs/presentation.md` |
 
@@ -57,7 +57,7 @@
 ```text
 .venv/bin/python -m app.cli migrate   → migrations applied
 .venv/bin/python -m app.cli seed --force --leads 200 → 1000 leads, 5 sources, 3 companies
-.venv/bin/python -m pytest            → 150 passed (на VM, ревизия 85ac036)
+.venv/bin/python -m pytest            → 174 passed (на VM, ревизия 62a6674)
 ```
 
 **Проблемы:** при обновлении окружения контейнер PostgreSQL останавливался; восстановление — `docker start leadguard-pg` и `pg_isready`. SQLite сознательно не используется.
@@ -166,7 +166,7 @@
 - Аварийные учения: API stop → `LeadGuardApiDown` firing и recovery; PostgreSQL stop → readiness 503 и `LeadGuardDatabaseMetricFailed` firing; оба восстановились.
 - Доставка релизов: bare-репозиторий `/srv/leadguard.git`, рабочая копия `/opt/leadguard`, релиз `85ac036` через `scripts/deploy.sh`.
 - Доступ только через SSH-туннель на loopback; публичные 80/443/5432/8000 закрыты security group.
-- Фактические расходы: 2,20 ₽ за 30 дней, грант 3 998 ₽ из 4 000 ₽.
+- Фактические расходы: 12,23 ₽ за текущий период (скидка −12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ из 4 000 ₽ (до 20.01.2027); в детализации есть 1,16 ₽ SpeechKit вне LeadGuard.
 
 **Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; off-site backup, WAL/PITR и RPO продового объёма не настроены; AutoSSH/TLS — только шаблоны без применения; Alertmanager и внешний канал уведомлений отсутствуют.
 
@@ -182,7 +182,7 @@
 - `docs/backup-restore.md`, `docs/runbooks/restore.md`, `docs/security-hardening.md`.
 - Terraform не содержит секретов; state/tfvars исключены `.gitignore`.
 - Автоматический backup: `/usr/local/sbin/leadguard-backup.sh` + service/timer/tmpfiles; ежедневно 03:30 UTC, retention 14 дней, root-only `/var/backups/leadguard`; первый артефакт 549 995 B, SHA-256 `a666d4bb…fabe7`, восстановление `BACKUP_ARTIFACT_VERIFIED`.
-- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 150 passed.
+- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 174 passed (`62a6674`).
 
 **Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED; WAL/PITR, off-site копия и RPO продового объёма не настроены. Restore drill и автоматический backup на локальном PostgreSQL VM выполнены.
 
@@ -190,7 +190,7 @@
 
 **Статус:** DONE для локального и облачного контура; managed RPO/RTO, AutoSSH и публичный TLS — BLOCKED.
 
-Фактический прогон на облачной VM, ревизия `85ac036`:
+Фактический прогон на облачной VM, ревизия `62a6674`:
 
 ```text
 ruff check backend simulators tests functions scripts
@@ -199,11 +199,11 @@ All checks passed!
 mypy backend
 Success: no issues found in 71 source files
 
-.venv/bin/python -m pytest -o addopts="--strict-markers" -q
-150 passed, 1 warning in 88.26s (0:01:28)
+TEST_DATABASE_URL=… .venv/bin/python -m pytest -o addopts="--strict-markers" -q
+174 passed, 1 warning in 103.49s (0:01:43)
 ```
 
-Локальный снимок до двух последних тестов: 148 passed за 32.19 с. На ревизии `b09fb7d` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `85ac036` — 150 passed (см. таблицу выше).
+Прогон использовал временную БД `leadguard_test`; production-env не загружался. Локальный снимок до двух последних тестов: 148 passed за 32.19 с. На ревизии `b09fb7d` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `85ac036` ранее было 150 passed.
 
 Дополнительные проверки:
 

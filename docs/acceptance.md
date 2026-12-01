@@ -1,7 +1,7 @@
 # LeadGuard — приёмка и протокол результатов
 
 **Правило:** статус PASS ставится только после фактического выполнения. Неподтверждённое — PENDING/BLOCKED/NOT RUN. Артефакты — в `docs/evidence/` и CI-логах, без секретов.
-**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM — **150 passed** на ревизии `85ac036`, локально на `b09fb7d` — **174 passed**. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`). Публичный TLS и production-режим не заявляются.
+**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM — **174 passed** на ревизии `62a6674` (ранее 150 на `85ac036`), локально на `b09fb7d` — **174 passed**. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`). Публичный TLS и production-режим не заявляются.
 
 ## 1. Матрица F01–F10, N01–N05, P2
 
@@ -21,7 +21,7 @@
 | N02 | p95 поиска ≤2 с, 10 пользователей | `scripts/load_test.py` | Локально: p95 **157.3 мс**; на облачной VM: 200/200 ok, p95 **180.8 мс**, throughput 85.88 rps | PASS (локально и облако) |
 | N03 | Обнаружение сбоя БД ≤10 мин; RPO/RTO | freshness + restore-протокол + аварийные учения | Restore drill на VM PASS; автоматический backup проверен восстановлением. DB stop: `/health/ready` 503 через ~100 мс, алерт `LeadGuardDatabaseMetricFailed` — `firing` за ~95 с; API stop: `LeadGuardApiDown` — `firing` за ~3 мин; оба алерта восстановились после старта | PASS (drill ≤10 мин, RTO 1 с на 532 KB) |
 | N04 | Синтетика, минимальные права, маскирование | security-тесты, ревизия | Синтетические данные, RBAC/маскирование, негативные тесты PASS | PASS (локально) |
-| N05 | Бюджет/теги/лимиты | `docs/costs.md` | Потолок 3 999 ₽; алерт `LeadGuard monthly limit 3999 RUB` активен (80%/100%); потребление 2,20 ₽, грант 3 998 ₽; расчёт ≈ 2 995 ₽/мес; метки/лимиты в IaC | PASS |
+| N05 | Бюджет/теги/лимиты | `docs/costs.md` | Потолок 3 999 ₽; алерт `LeadGuard monthly limit 3999 RUB` активен (80%/100%); потребление 12,23 ₽ покрыто скидкой (−12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽; расчёт ≈ 2 995 ₽/мес; метки/лимиты в IaC | PASS |
 | P2 | amoCRM: внешняя интеграция, долгоживущий токен, доставка и сверка | `tests/contract/test_amocrm_adapter.py`; `check_connection`; synthetic ingest | 24 contract-теста PASS; токен валиден (`GET /api/v4/account` 200, account 32177746); сделка `16828203` в воронке `11555110`, note и поля сверены; `accepted:verified` HTTP 200 | PASS (реальный аккаунт) |
 
 ## 2. Критические аварийные сценарии
@@ -55,7 +55,8 @@
 ruff check backend simulators tests functions scripts → All checks passed!
 mypy backend                                          → Success: no issues found in 71 source files
 pytest (локально, Python 3.14)                        → 148 passed, 1 warning (снимок до двух новых тестов)
-pytest (VM, Python 3.12.3, ревизия 85ac036)           → 150 passed, 1 warning in 88.26s
+pytest (VM, Python 3.12.3, ревизия 62a6674)           → 174 passed, 1 warning in 103.49s
+pytest (VM, Python 3.12.3, ревизия 85ac036, история)  → 150 passed, 1 warning in 88.26s
 terraform fmt -check -recursive infrastructure/terraform → exit 0
 terraform validate                                    → Success! The configuration is valid.
 backup_check.sh (локально)                            → RESTORE VERIFIED: critical row counts match
