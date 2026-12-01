@@ -81,15 +81,15 @@
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
 | LG-G-01 | Security hardening, headers, rate limit, маскирование | N04 | DONE | `security-hardening.md`, middleware |
-| LG-G-02 | Backup/restore проверки, RPO/RTO протокол | F10, N03 | DONE (local drill), BLOCKED (cloud RPO/RTO) | restore drill PASS, `backup-restore.md` |
-| LG-G-03 | IaC fmt/validate, state/секреты, FinOps | N05 | DONE (local validate), BLOCKED (budget/apply) | Terraform, `costs.md` |
+| LG-G-02 | Backup/restore проверки, RPO/RTO протокол | F10, N03 | DONE (local + VM drill), BLOCKED (managed RPO/RTO) | restore drill PASS на VM, `backup-restore.md` |
+| LG-G-03 | IaC fmt/validate, state/секреты, FinOps | N05 | DONE (apply выполнен) | Terraform, VM развёрнута, `costs.md` |
 | LG-G-04 | Негативные security-тесты | F06, N04 | DONE | tenant/auth/CSRF/documents/agents |
 
 ## Инкремент H — приёмка (этапы 12–13)
 
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
-| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local), NOT RUN (облако) | 148 passed, p95 157 ms локально |
+| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + cloud smoke/load), NOT RUN (cloud pytest) | 148 passed; p95 180.8 ms на VM |
 | LG-H-02 | Матрица F/N с фактическими результатами | все | DONE | `docs/acceptance.md`, evidence |
 | LG-H-03 | README, API, runbooks, презентация | все | DONE | docs suite, `presentation.md` |
 | LG-H-04 | Демо-сценарий и резервная запись | F10 | DONE (сценарий/план) | `docs/demo.md`; запись не приложена |
@@ -117,4 +117,4 @@
 | H | 4 | 0 | 0 |
 | I | 0 | 1 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL); Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, реальная amoCRM, облачные RPO/RTO и N02 — `BLOCKED`/`NOT RUN`, а не выполненные пункты.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill выполнены; Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, реальная amoCRM, управляемый отказ БД и RPO продового объёма — `BLOCKED`/`NOT RUN`, а не выполненные пункты.
