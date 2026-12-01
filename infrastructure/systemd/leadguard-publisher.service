@@ -9,6 +9,9 @@ User=leadguard
 Group=leadguard
 WorkingDirectory=/opt/leadguard
 EnvironmentFile=/etc/leadguard/leadguard.env
+# The CLI validates the full production configuration, including the S3
+# document backend; secrets come from Lockbox via tmpfs.
+EnvironmentFile=-/run/leadguard/runtime.env
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/leadguard/.venv/bin/python -m app.cli worker publisher
 Restart=always

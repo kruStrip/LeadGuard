@@ -24,3 +24,6 @@ test-results/
 .idea/
 .vscode/
 .DS_Store
+
+# BI snapshots are generated locally / uploaded to DataLens, not versioned.
+datalens-snapshot/

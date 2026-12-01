@@ -73,6 +73,25 @@ if [[ -r "$env_file" ]]; then
   . "$env_file"
   set +a
 fi
+
+# Runtime secrets (document S3 keys, GigaChat key) live on tmpfs and are
+# produced by leadguard-secrets.service. The CLI validates the production
+# configuration, so the migration needs them in its environment even though it
+# does not touch object storage. Refresh them first so a rotated Lockbox
+# version is picked up, then source the file for this shell only.
+if systemctl list-unit-files leadguard-secrets.service --no-legend 2>/dev/null | grep -q .; then
+  as_root systemctl start leadguard-secrets.service
+fi
+runtime_env_file="${RUNTIME_ENV_FILE:-/run/leadguard/runtime.env}"
+if [[ -r "$runtime_env_file" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$runtime_env_file"
+  set +a
+else
+  echo "deploy failed: $runtime_env_file is unreadable; runtime secrets were not fetched" >&2
+  exit 1
+fi
 if [[ -r "$migrate_dsn_file" ]]; then
   ALEMBIC_DATABASE_URL="$(tr -d '\r\n' < "$migrate_dsn_file")"
   export ALEMBIC_DATABASE_URL
