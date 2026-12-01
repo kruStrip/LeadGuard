@@ -170,3 +170,68 @@ def test_documents_are_tenant_scoped(db, seeded) -> None:
             db, company_id=seeded.company_b.id, document_id=doc.id, actor_id=None
         )
     assert documents.stats(db, seeded.company_b.id) == {}
+
+
+def test_documents_round_trip_through_s3_adapter(db, seeded) -> None:
+    """Exercise the production adapter contract without network or credentials."""
+    from app.adapters.storage import S3Storage, set_storage
+
+    class FakeS3:
+        def __init__(self) -> None:
+            self.objects: dict[str, bytes] = {}
+
+        def put_object(self, *, Bucket: str, Key: str, Body: bytes, ContentType: str) -> dict:
+            self.objects[Key] = bytes(Body)
+            return {"ETag": f'"{hashlib.md5(Body).hexdigest()}"'}
+
+        def get_object(self, *, Bucket: str, Key: str) -> dict:
+            if Key not in self.objects:
+                from botocore.exceptions import ClientError
+
+                raise ClientError(
+                    {"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}},
+                    "GetObject",
+                )
+            data = self.objects[Key]
+
+            class Body:
+                def read(self) -> bytes:
+                    return data
+
+                def close(self) -> None:
+                    return None
+
+            return {"Body": Body(), "ContentLength": len(data)}
+
+        def head_object(self, *, Bucket: str, Key: str) -> dict:
+            if Key not in self.objects:
+                from botocore.exceptions import ClientError
+
+                raise ClientError(
+                    {"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}},
+                    "HeadObject",
+                )
+            return {"ContentLength": len(self.objects[Key])}
+
+        def delete_object(self, *, Bucket: str, Key: str) -> dict:
+            self.objects.pop(Key, None)
+            return {}
+
+    client = FakeS3()
+    store = S3Storage(client=client, bucket="test-documents")
+    set_storage(store)
+    try:
+        payload = PDF + b"storage-" + uuid.uuid4().hex.encode()
+        doc, created = _upload(db, seeded, data=payload)
+        db.commit()
+        assert created is True
+        assert doc.status == "ACCEPTED"
+        assert payload == client.objects[doc.object_key + "/" + doc.version_id]
+        assert store.exists(doc.object_key, doc.version_id)
+        _, downloaded = documents.download_document(
+            db, company_id=seeded.company_a.id, document_id=doc.id, actor_id=None
+        )
+        assert downloaded == payload
+        assert hashlib.sha256(downloaded).hexdigest() == doc.sha256
+    finally:
+        set_storage(None)

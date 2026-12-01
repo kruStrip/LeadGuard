@@ -118,6 +118,12 @@ variable "postgres_disk_gb" {
   default     = 20
 }
 
+variable "vm_service_account_id" {
+  description = "Existing service account attached to the VM for Lockbox and Object Storage. Empty for a fresh contour."
+  type        = string
+  default     = ""
+}
+
 variable "enable_object_storage" {
   description = "Create a private Object Storage bucket for documents."
   type        = bool

@@ -208,3 +208,38 @@ def test_ai_permission_is_required(seeded, db) -> None:
             agent_code="business_analyst",
             question="Сводка",
         )
+
+
+def test_cloud_narration_is_labeled_and_does_not_replace_facts(seeded, db) -> None:
+    from app.adapters import ai
+
+    class FakeNarrator:
+        name = "gigachat"
+
+        def __init__(self) -> None:
+            self.calls: list[dict] = []
+
+        def narrate(self, **kwargs):
+            self.calls.append(kwargs)
+            return "Короткий пересказ только переданных фактов."
+
+    fake = FakeNarrator()
+    ai.set_narrator(fake)
+    try:
+        result = agents.ask(
+            db,
+            company_id=seeded.company_a.id,
+            user_id=seeded.users["analyst"].id,
+            principal=_principal("analyst"),
+            agent_code="business_analyst",
+            question="Как доставка?",
+        )
+        db.commit()
+    finally:
+        ai.set_narrator(None)
+
+    assert "**AI:** Короткий пересказ только переданных фактов." in result["answer"]
+    assert "**Подтверждённые факты**" in result["answer"]
+    assert fake.calls and fake.calls[0]["facts"]
+    run = db.get(AgentRun, uuid.UUID(result["run_id"]))
+    assert run.model == "gigachat"

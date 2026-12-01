@@ -14,6 +14,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from app.adapters.ai import get_narrator
 from app.core.clock import get_clock
 from app.core.config import get_settings
 from app.core.errors import Forbidden, ValidationFailed
@@ -339,13 +340,7 @@ def _recommendations(agent: AgentDefinition, payloads: list[dict[str, Any]]) -> 
     return mapping.get(agent.focus, [])[:3]
 
 
-def _compose(
-    agent: AgentDefinition,
-    question: str,
-    payloads: list[dict[str, Any]],
-    as_of: str,
-    model_note: str | None = None,
-) -> str:
+def _facts(agent: AgentDefinition, payloads: list[dict[str, Any]]) -> list[str]:
     facts: list[str] = []
     for payload in payloads:
         name = payload["tool"]
@@ -364,6 +359,18 @@ def _compose(
             facts.extend(_security_facts(result))
         elif name == "get_executive_report":
             facts.extend(_executive_facts(result))
+    return facts
+
+
+def _compose(
+    agent: AgentDefinition,
+    question: str,
+    payloads: list[dict[str, Any]],
+    as_of: str,
+    model_note: str | None = None,
+    facts: list[str] | None = None,
+) -> str:
+    facts = facts if facts is not None else _facts(agent, payloads)
     hypotheses = _risk_hypotheses(agent, payloads)
     unknowns = _unknowns(agent, payloads)
     recommendations = _recommendations(agent, payloads)
@@ -479,9 +486,23 @@ def ask(
         db.commit()
         raise
     as_of = get_clock().now().isoformat()
-    answer = _compose(agent, text, payloads, as_of)
+    facts = _facts(agent, payloads)
+    hypotheses = _risk_hypotheses(agent, payloads)
+    unknowns = _unknowns(agent, payloads)
+    narrator = get_narrator()
+    model_note = narrator.narrate(
+        agent_title=agent.title,
+        question=text,
+        facts=facts,
+        hypotheses=hypotheses,
+        unknowns=unknowns,
+    )
+    answer = _compose(
+        agent, text, payloads, as_of, model_note=model_note, facts=facts
+    )
     run.answer = answer
     run.status = "OK"
+    run.model = narrator.name if model_note else "deterministic"
     run.data_as_of = get_clock().now()
     run.tool_calls = [{"tool": p["tool"], "args": p["args"]} for p in payloads]
     db.add(

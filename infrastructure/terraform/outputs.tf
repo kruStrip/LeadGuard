@@ -20,3 +20,13 @@ output "documents_bucket" {
   description = "Present only when enable_object_storage is true."
   value       = var.enable_object_storage ? yandex_storage_bucket.documents[0].bucket : null
 }
+
+output "documents_service_account_id" {
+  description = "Present only when enable_object_storage is true."
+  value       = var.enable_object_storage ? yandex_iam_service_account.documents[0].id : null
+}
+
+output "documents_lockbox_secret_id" {
+  description = "Present only when enable_object_storage is true."
+  value       = var.enable_object_storage ? yandex_lockbox_secret.documents_s3[0].id : null
+}

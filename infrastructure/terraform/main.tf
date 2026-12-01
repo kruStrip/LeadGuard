@@ -65,10 +65,11 @@ resource "yandex_vpc_security_group" "app" {
 }
 
 resource "yandex_compute_instance" "app" {
-  name        = "${var.project_name}-app-a"
-  zone        = var.zone
-  platform_id = "standard-v3"
-  labels      = var.labels
+  name               = "${var.project_name}-app-a"
+  zone               = var.zone
+  platform_id        = "standard-v3"
+  labels             = var.labels
+  service_account_id = var.vm_service_account_id != "" ? var.vm_service_account_id : null
 
   resources {
     cores  = var.vm_cores
@@ -139,5 +140,56 @@ resource "yandex_storage_bucket" "documents" {
     read        = false
     list        = false
     config_read = false
+  }
+
+  lifecycle_rule {
+    enabled = true
+    abort_incomplete_multipart_upload_days = 3
+  }
+}
+
+# Dedicated service account for document storage. Its only permission is a
+# bucket-scoped object role; it has no folder-wide storage access.
+resource "yandex_iam_service_account" "documents" {
+  count       = var.enable_object_storage ? 1 : 0
+  name        = "${var.project_name}-documents"
+  description = "LeadGuard document object storage (bucket-scoped only)"
+  labels      = var.labels
+}
+
+resource "yandex_storage_bucket_iam_binding" "documents_app" {
+  count  = var.enable_object_storage ? 1 : 0
+  bucket = yandex_storage_bucket.documents[0].bucket
+  role   = "storage.editor"
+  members = [
+    "serviceAccount:${yandex_iam_service_account.documents[0].id}",
+  ]
+}
+
+resource "yandex_iam_service_account_static_access_key" "documents" {
+  count              = var.enable_object_storage ? 1 : 0
+  service_account_id = yandex_iam_service_account.documents[0].id
+  description        = "LeadGuard document storage static key; stored only in Lockbox"
+}
+
+resource "yandex_lockbox_secret" "documents_s3" {
+  count       = var.enable_object_storage ? 1 : 0
+  name        = "${var.project_name}-documents-s3"
+  description = "Static key for the private LeadGuard documents bucket"
+  labels      = var.labels
+}
+
+resource "yandex_lockbox_secret_version" "documents_s3" {
+  count     = var.enable_object_storage ? 1 : 0
+  secret_id = yandex_lockbox_secret.documents_s3[0].id
+
+  entries {
+    key        = "access_key_id"
+    text_value = yandex_iam_service_account_static_access_key.documents[0].access_key
+  }
+
+  entries {
+    key        = "secret_key"
+    text_value = yandex_iam_service_account_static_access_key.documents[0].secret_key
   }
 }

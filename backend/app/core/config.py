@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     storage_local_path: str = "var/storage"
     storage_max_bytes: int = 10 * 1024 * 1024
     s3_endpoint_url: str = ""
-    s3_bucket: str = "leadguard-documents"
+    s3_bucket: str = ""
     s3_region: str = "ru-central1"
     s3_access_key_id: str = ""
     s3_secret_access_key: str = ""
@@ -72,12 +72,21 @@ class Settings(BaseSettings):
     worker_heartbeat_seconds: int = 30
     notifications_enabled: bool = True
 
-    ai_backend: Literal["deterministic", "openai_compatible"] = "deterministic"
+    ai_backend: Literal["deterministic", "openai_compatible", "gigachat"] = "deterministic"
     ai_base_url: str = ""
     ai_api_key: str = ""
     ai_model: str = ""
     ai_timeout_seconds: int = 30
     ai_max_tool_calls: int = 8
+
+    # GigaChat (Sber). The authorization key is a base64 client id/secret pair;
+    # it is read from the environment or a root-owned runtime file, never Git.
+    gigachat_oauth_url: str = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+    gigachat_base_url: str = "https://api.giga.chat/v1"
+    gigachat_auth_key: str = ""
+    gigachat_scope: str = "GIGACHAT_API_PERS"
+    gigachat_ca_bundle: str = ""
+    gigachat_model: str = "GigaChat"
 
     demo_lab_enabled: bool = True
     source_simulator_url: str = "http://127.0.0.1:8200"
@@ -137,12 +146,22 @@ class Settings(BaseSettings):
                 problems.append("CRM_EMULATOR_ENABLED must be false in production")
             if self.metrics_token in {"", "dev-metrics-token"}:
                 problems.append("METRICS_TOKEN must not be the development default")
+            if self.storage_backend != "s3":
+                problems.append("STORAGE_BACKEND must be s3 in production")
+            if not (self.s3_endpoint_url and self.s3_bucket):
+                problems.append("S3_ENDPOINT_URL and S3_BUCKET are required in production")
+            if not (self.s3_access_key_id and self.s3_secret_access_key):
+                problems.append(
+                    "S3 credentials are missing: check that leadguard-secrets.service ran"
+                )
             if problems:
                 raise ValueError("unsafe production configuration: " + "; ".join(problems))
         if self.ai_backend == "openai_compatible" and not (
             self.ai_base_url and self.ai_api_key and self.ai_model
         ):
             raise ValueError("AI_BASE_URL, AI_API_KEY and AI_MODEL are required for openai_compatible AI")
+        if self.ai_backend == "gigachat" and not self.gigachat_auth_key:
+            raise ValueError("GIGACHAT_AUTH_KEY is required for the GigaChat backend")
         safe_environments = {"development", "testing", "education"}
         assert self.app_env in safe_environments or self.is_production
 

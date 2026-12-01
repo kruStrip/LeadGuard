@@ -1,7 +1,7 @@
 [Unit]
 Description=LeadGuard FastAPI application
-After=network-online.target
-Wants=network-online.target
+After=network-online.target leadguard-secrets.service
+Wants=network-online.target leadguard-secrets.service
 
 [Service]
 Type=simple
@@ -9,6 +9,9 @@ User=leadguard
 Group=leadguard
 WorkingDirectory=/opt/leadguard
 EnvironmentFile=/etc/leadguard/leadguard.env
+# Document S3 and GigaChat keys are fetched from Lockbox at boot. Values are
+# only present on tmpfs and override any empty placeholder from the main file.
+EnvironmentFile=-/run/leadguard/runtime.env
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/leadguard/.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000
 Restart=on-failure
