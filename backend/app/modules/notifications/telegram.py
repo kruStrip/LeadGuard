@@ -74,6 +74,7 @@ class NotifierConfig:
     chat_id: str
     state_path: Path
     poll_seconds: float
+    api_ip: str = ""
 
     @classmethod
     def from_env(cls) -> NotifierConfig:
@@ -83,6 +84,7 @@ class NotifierConfig:
             chat_id=os.environ.get("TELEGRAM_CHAT_ID", ""),
             state_path=Path(os.environ.get("ALERT_STATE_PATH", str(DEFAULT_STATE_PATH))),
             poll_seconds=float(os.environ.get("ALERT_POLL_SECONDS", str(DEFAULT_POLL_SECONDS))),
+            api_ip=os.environ.get("TELEGRAM_API_IP", ""),
         )
 
 
@@ -234,27 +236,45 @@ def save_state(path: Path, state: NotifierState) -> None:
 class TelegramClient:
     """Minimal Telegram Bot API client with token-safe errors."""
 
-    def __init__(self, token: str, chat_id: str, *, http: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        token: str,
+        chat_id: str,
+        *,
+        api_ip: str = "",
+        http: httpx.Client | None = None,
+    ) -> None:
         if not token or ":" not in token:
             raise ValueError("TELEGRAM_BOT_TOKEN is missing or malformed")
         if not chat_id:
             raise ValueError("TELEGRAM_CHAT_ID is missing")
         self._token = token
         self._chat_id = chat_id
+        self._api_ip = api_ip.strip()
         self._http = http or httpx.Client(timeout=10.0)
 
     def __repr__(self) -> str:
         return "TelegramClient(token=<redacted>, chat_id=<redacted>)"
 
     def send(self, text: str) -> None:
-        url = f"https://api.telegram.org/bot{self._token}/sendMessage"
         payload = {
             "chat_id": self._chat_id,
             "text": text,
             "disable_web_page_preview": True,
         }
+        headers: dict[str, str] = {}
+        extensions: dict[str, str] = {}
+        if self._api_ip:
+            # Some restricted networks return a blocked API address through
+            # DNS. Connecting to a reachable Telegram IP keeps TLS verification
+            # intact by sending the real hostname as SNI and Host.
+            url = f"https://{self._api_ip}/bot{self._token}/sendMessage"
+            headers["Host"] = "api.telegram.org"
+            extensions["sni_hostname"] = "api.telegram.org"
+        else:
+            url = f"https://api.telegram.org/bot{self._token}/sendMessage"
         try:
-            response = self._http.post(url, json=payload)
+            response = self._http.post(url, json=payload, headers=headers, extensions=extensions)
         except httpx.HTTPError as exc:
             raise TelegramError(f"Telegram request failed: {type(exc).__name__}") from None
 
@@ -309,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     config = NotifierConfig.from_env()
-    client = TelegramClient(config.token, config.chat_id)
+    client = TelegramClient(config.token, config.chat_id, api_ip=config.api_ip)
 
     if args.test_message:
         client.send("✅ LeadGuard: тестовое сообщение. Telegram-алерты настроены.")

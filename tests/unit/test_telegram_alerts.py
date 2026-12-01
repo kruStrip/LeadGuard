@@ -188,9 +188,19 @@ class _FakeHttp:
     def __init__(self, response: _FakeResponse) -> None:
         self.response = response
         self.calls: list[tuple[str, dict[str, object]]] = []
+        self.headers: dict[str, str] = {}
+        self.extensions: dict[str, str] = {}
 
-    def post(self, url: str, json: dict[str, object]) -> _FakeResponse:
+    def post(
+        self,
+        url: str,
+        json: dict[str, object],
+        headers: dict[str, str] | None = None,
+        extensions: dict[str, str] | None = None,
+    ) -> _FakeResponse:
         self.calls.append((url, json))
+        self.headers = headers or {}
+        self.extensions = extensions or {}
         return self.response
 
 
@@ -209,6 +219,18 @@ def test_telegram_client_sends_expected_payload() -> None:
     assert "secret-token" not in repr(client)
 
 
+def test_telegram_client_uses_fixed_ip_with_real_sni_and_host() -> None:
+    http = _FakeHttp(_FakeResponse(200, {"ok": True}))
+    client = TelegramClient("123:secret-token", "42", api_ip="149.154.167.220", http=http)  # type: ignore[arg-type]
+
+    client.send("hello")
+
+    url, _ = http.calls[0]
+    assert url.startswith("https://149.154.167.220/bot")
+    assert http.headers["Host"] == "api.telegram.org"
+    assert http.extensions["sni_hostname"] == "api.telegram.org"
+
+
 def test_telegram_error_does_not_leak_token() -> None:
     http = _FakeHttp(_FakeResponse(401, {"ok": False, "description": "Unauthorized"}))
     client = TelegramClient("123:secret-token", "42", http=http)  # type: ignore[arg-type]
@@ -222,7 +244,13 @@ def test_telegram_error_does_not_leak_token() -> None:
 
 def test_network_error_does_not_leak_token() -> None:
     class _Broken:
-        def post(self, url: str, json: dict[str, object]) -> _FakeResponse:
+        def post(
+            self,
+            url: str,
+            json: dict[str, object],
+            headers: dict[str, str] | None = None,
+            extensions: dict[str, str] | None = None,
+        ) -> _FakeResponse:
             raise httpx.ConnectError(f"cannot connect to {url}")
 
     client = TelegramClient("123:secret-token", "42", http=_Broken())  # type: ignore[arg-type]
