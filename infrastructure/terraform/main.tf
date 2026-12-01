@@ -143,7 +143,7 @@ resource "yandex_storage_bucket" "documents" {
   }
 
   lifecycle_rule {
-    enabled = true
+    enabled                                = true
     abort_incomplete_multipart_upload_days = 3
   }
 }
