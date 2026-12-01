@@ -25,7 +25,7 @@
 | LG-B-05 | RBAC и tenant isolation | F06 | DONE | `permissions.py`, `test_tenant.py` (7) |
 | LG-B-06 | Seed 3 компании/5 источников/1000 заявок | F01 | DONE | `app/seed.py`, `var/seed-summary.json` |
 | LG-B-07 | CI: ruff, mypy, pytest | все | DONE (локально) | `.github/workflows/ci.yml`; GitHub Actions не запускался |
-| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 148 passed |
+| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 150 passed (VM, `85ac036`) |
 
 ## Инкремент C — вертикальный срез (этапы 3–4)
 
@@ -45,7 +45,7 @@
 |---|---|---|---|---|
 | LG-D-01 | Events/tracing, безопасные детали | F03 | DONE | `test_trace.py` (2) |
 | LG-D-02 | Rule-based diagnostics (401/403/400/429/5xx/timeout/2xx) | F04 | DONE | `test_diagnostics.py` (12) |
-| LG-D-03 | Reconciliation engine, результаты и TTL | F05, N03 | DONE | `test_reconciliation.py` (5) |
+| LG-D-03 | Reconciliation engine, результаты и TTL | F05, N03 | DONE | `test_reconciliation.py` (6); пропуск без рабочего CRM-адаптера |
 | LG-D-04 | Incidents: fingerprint, grouping, статусы, reopen | F08 | DONE | `test_checks.py` (10) |
 | LG-D-05 | Безопасный retry (single/bulk), RBAC, dry-run, аудит | F05, F06 | DONE | `test_retry.py` (6) |
 | LG-D-06 | Scheduler: сверка, проверки, freshness, уведомления | F08, N03 | DONE | `workers/runner.py`, `test_checks.py` |
@@ -70,10 +70,10 @@
 | LG-F-02 | In-app уведомления, dedupe, настройки | F08 | DONE | `notifications` модуль/UI |
 | LG-F-03 | Autonomous DB check function (вне ВМ) | F08 | DONE (код), BLOCKED (deploy) | `functions/db_check/`; не развёрнута |
 | LG-F-04 | Scheduler/triggers, тестируемые вызовы | F08 | DONE | checks/reconcile циклы |
-| LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (local configs), BLOCKED (cloud) | `monitoring/`, `operations.md` |
+| LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (VM, loopback) | Prometheus/node/blackbox на VM, 4 target `up`; Alertmanager/внешние уведомления отсутствуют |
 | LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API), BLOCKED (DataLens) | analytics API; DataLens не подключён |
 | LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (deterministic), BLOCKED (cloud model) | `test_agents.py` (10) |
-| LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply выполнен) | VM/SG/VPC развёрнуты 2026-12-01; smoke test PASS; см. `docs/costs.md` |
+| LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply + deploy pipeline) | VM/SG/VPC развёрнуты; bare remote `/srv/leadguard.git`; релиз `85ac036` через `deploy.sh`; см. `docs/costs.md` |
 | LG-F-09 | amoCRM adapter | P2 | BLOCKED | нет тестового аккаунта/подтверждения API |
 
 ## Инкремент G — защита данных (этап 11)
@@ -81,7 +81,7 @@
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
 | LG-G-01 | Security hardening, headers, rate limit, маскирование | N04 | DONE | `security-hardening.md`, middleware |
-| LG-G-02 | Backup/restore проверки, RPO/RTO протокол | F10, N03 | DONE (local + VM drill), BLOCKED (managed RPO/RTO) | restore drill PASS на VM, `backup-restore.md` |
+| LG-G-02 | Backup/restore проверки, RPO/RTO протокол | F10, N03 | DONE (auto backup + drills), BLOCKED (off-site/managed) | `leadguard-backup.timer` 03:30 UTC/14 дней; артефакт восстановлен; отказ БД/API проверен |
 | LG-G-03 | IaC fmt/validate, state/секреты, FinOps | N05 | DONE (apply выполнен) | Terraform, VM развёрнута, `costs.md` |
 | LG-G-04 | Негативные security-тесты | F06, N04 | DONE | tenant/auth/CSRF/documents/agents |
 
@@ -89,7 +89,7 @@
 
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
-| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + cloud smoke/load), NOT RUN (cloud pytest) | 148 passed; p95 180.8 ms на VM |
+| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 150 passed на VM; p95 180.8 ms; failure drill PASS |
 | LG-H-02 | Матрица F/N с фактическими результатами | все | DONE | `docs/acceptance.md`, evidence |
 | LG-H-03 | README, API, runbooks, презентация | все | DONE | docs suite, `presentation.md` |
 | LG-H-04 | Демо-сценарий и резервная запись | F10 | DONE (сценарий/план) | `docs/demo.md`; запись не приложена |
@@ -112,9 +112,9 @@
 | C | 7 | 0 | 0 |
 | D | 7 | 0 | 0 |
 | E | 6 | 0 | 0 |
-| F | 7 | 2 (S3/DataLens/облако — в составе пунктов) | 0 |
-| G | 4 | 0 (облачные части отмечены внутри) | 0 |
+| F | 8 | 1 (amoCRM; S3/Cloud Function/DataLens/облачная модель отмечены как BLOCKED внутри пунктов) | 0 |
+| G | 4 | 0 (off-site/managed RPO отмечены внутри G-02) | 0 |
 | H | 4 | 0 | 0 |
 | I | 0 | 1 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill выполнены; Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, реальная amoCRM, управляемый отказ БД и RPO продового объёма — `BLOCKED`/`NOT RUN`, а не выполненные пункты.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, мониторинг и аварийные учения выполнены; pytest на VM — 150 passed. Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, off-site backup, WAL/PITR, внешняя доставка алертов, AutoSSH/TLS и реальная amoCRM — `BLOCKED`/`NOT RUN`, а не выполненные пункты.

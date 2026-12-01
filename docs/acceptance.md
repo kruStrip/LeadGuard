@@ -1,7 +1,7 @@
 # LeadGuard — приёмка и протокол результатов
 
 **Правило:** статус PASS ставится только после фактического выполнения. Неподтверждённое — PENDING/BLOCKED/NOT RUN. Артефакты — в `docs/evidence/` и CI-логах, без секретов.
-**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL 16.15, Nginx на loopback и пятью systemd-сервисами; smoke test PASS. Публичный TLS и production-режим не заявляются.
+**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM — **150 passed** на ревизии `85ac036`. Публичный TLS и production-режим не заявляются.
 
 ## 1. Матрица F01–F10, N01–N05
 
@@ -16,10 +16,10 @@
 | F07 | Документы и версии | `pytest tests/integration/test_documents.py` | 9 PASS; quarantine, hash, права, подмена отклонена | PASS (локально) |
 | F08 | Автономные проверки и инциденты | `pytest tests/integration/test_checks.py`; функция | 10 PASS; fingerprint/дедупликация; Cloud Function **не развёрнута** | PASS (локально), BLOCKED (облако) |
 | F09 | BI + 5 агентов | `pytest tests/unit/test_agents.py`; analytics API | 10 PASS; 5 ролей, read-only tools; DataLens **не подключён** | PASS (локально, deterministic), BLOCKED (DataLens) |
-| F10 | SSH/AutoSSH, восстановление | `docs/runbooks/restore.md`, `scripts/backup_check.sh` | SSH к VM работает; restore drill на облачной VM PASS (counts + SHA-256, RTO 1 с); AutoSSH не настроен | PASS (restore drill), BLOCKED (AutoSSH) |
+| F10 | SSH/AutoSSH, восстановление | `docs/runbooks/restore.md`, `scripts/backup_check.sh`, `leadguard-backup.timer` | SSH к VM работает; restore drill на VM PASS (counts + SHA-256, RTO 1 с); артефакт ежедневного backup восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`); AutoSSH — только не применённый шаблон | PASS (restore + auto backup), BLOCKED (AutoSSH) |
 | N01 | Закрытый контур, TLS | Конфигурация Nginx/SG + проверка портов | VM развёрнута; Nginx/API/PostgreSQL слушают только loopback, публичные 80/443/5432/8000 закрыты SG; доступ через SSH-туннель, TLS не проверен | PASS (облачный стенд, без публичного TLS) |
 | N02 | p95 поиска ≤2 с, 10 пользователей | `scripts/load_test.py` | Локально: p95 **157.3 мс**; на облачной VM: 200/200 ok, p95 **180.8 мс**, throughput 85.88 rps | PASS (локально и облако) |
-| N03 | Обнаружение сбоя БД ≤10 мин; RPO/RTO | freshness + restore-протокол | Механизмы есть; restore drill на облачной VM PASS (counts + SHA-256, RTO 1 с на 532 KB), RPO = момент dump; управляемый отказ БД не имитировался | PASS (restore drill), NOT RUN (failure drill) |
+| N03 | Обнаружение сбоя БД ≤10 мин; RPO/RTO | freshness + restore-протокол + аварийные учения | Restore drill на VM PASS; автоматический backup проверен восстановлением. DB stop: `/health/ready` 503 через ~100 мс, алерт `LeadGuardDatabaseMetricFailed` — `firing` за ~95 с; API stop: `LeadGuardApiDown` — `firing` за ~3 мин; оба алерта восстановились после старта | PASS (drill ≤10 мин, RTO 1 с на 532 KB) |
 | N04 | Синтетика, минимальные права, маскирование | security-тесты, ревизия | Синтетические данные, RBAC/маскирование, негативные тесты PASS | PASS (локально) |
 | N05 | Бюджет/теги/лимиты | `docs/costs.md` | Потолок 3 999 ₽; алерт `LeadGuard monthly limit 3999 RUB` активен (80%/100%); потребление 2,20 ₽, грант 3 998 ₽; расчёт ≈ 2 995 ₽/мес; метки/лимиты в IaC | PASS |
 
@@ -42,7 +42,7 @@
 | 13 | 2xx без записи | не DELIVERED | `test_recovery` | PASS |
 | 14 | CRM недоступна при сверке | UNKNOWN/не проверено | `test_reconciliation` | PASS |
 | 15 | LeadGuard недоступен | источник хранит событие до ACK | `test_source_simulator` | PASS |
-| 16 | БД недоступна | нет ложного ACK, независимый алерт | `test_readiness` | PASS (локально), внешняя функция BLOCKED |
+| 16 | БД недоступна | нет ложного ACK, независимый алерт | `test_readiness` + учения на VM | PASS (readiness 503, алерт firing), внешняя функция BLOCKED |
 | 17 | Подмена company_id | нет доступа | `test_tenant` | PASS |
 | 18 | Prompt injection | нет секретов/критических действий | `test_agents` | PASS |
 | 19 | Сбой очереди | заявки сохранены, доставка из outbox | `test_outbox` | PASS |
@@ -53,17 +53,20 @@
 ```text
 ruff check backend simulators tests functions scripts → All checks passed!
 mypy backend                                          → Success: no issues found in 71 source files
-pytest                                                → 148 passed, 1 warning in 32.19s
+pytest (локально, Python 3.14)                        → 148 passed, 1 warning (снимок до двух новых тестов)
+pytest (VM, Python 3.12.3, ревизия 85ac036)           → 150 passed, 1 warning in 88.26s
 terraform fmt -check -recursive infrastructure/terraform → exit 0
 terraform validate                                    → Success! The configuration is valid.
 backup_check.sh (локально)                            → RESTORE VERIFIED: critical row counts match
 load_test.py (локально)                               → p95 157.3 ms, 200/200 ok
 load_test.py (облачная VM, loopback)                  → p95 180.8 ms, 200/200 ok, 85.88 rps
 backup_check.sh (облачная VM, локальный PostgreSQL)   → RESTORE VERIFIED, counts match, RTO 1 s
+leadguard-backup.timer + restore артефакта            → BACKUP_ARTIFACT_VERIFIED, 1000 leads
 smoke_test.py (облачная VM)                           → health/live, health/ready, login, api/leads, web/app, metrics = 200
+deploy.sh master (ревизия 85ac036)                    → release deployed and smoke-tested
 ```
 
-На облачной VM пять systemd-юнитов `active`; PostgreSQL, Nginx и API слушают только loopback.
+На облачной VM пять systemd-юнитов `active`; PostgreSQL, Nginx, API и Prometheus слушают только loopback. Аварийные учения: API остановлен 14:35:15–14:38:10Z (`LeadGuardApiDown` firing, восстановление 14:38:12Z); PostgreSQL остановлен 14:39:05–14:40:40Z (`/health/ready` 503, `LeadGuardDatabaseMetricFailed` firing, восстановление 14:40:42Z). Остался `firing` только честный seeded-алерт `LeadGuardOpenSev1Incident`.
 
 ## 4. Что именно не подтверждено
 
@@ -72,9 +75,10 @@ smoke_test.py (облачная VM)                           → health/live, h
 | Облачный контур | Развёрнут 2026-12-01 (VM + локальный PostgreSQL), но публичный TLS, AutoSSH и production-режим не настроены | Согласовать домен/TLS, включить `APP_COOKIE_SECURE=true`, настроить AutoSSH |
 | Cloud Function | Не развёрнута | Создать функцию/триггер, проверить `database_external` при остановленной VM |
 | Managed PostgreSQL RPO/RTO | Кластер не создавался; база локальная, управляемых backup нет | Согласовать managed PostgreSQL, выполнить restore drill, измерить |
-| Отказ БД (N03) | Управляемый отказ не имитировался; алерт freshness проверен только тестами | Остановить PostgreSQL, замерить время срабатывания алерта/инцидента |
-| AutoSSH | Туннель поднимается вручную | Настроить autossh/systemd, проверить переподключение |
-| RPO продового объёма | Ручной dump, нет WAL/автобэкапов; RPO = момент снятия дампа | Настроить непрерывное архивирование и политику бэкапов |
+| Отказ БД (N03) | Учения на VM выполнены: readiness 503, алерт firing ≤95 с. Управляемый отказ managed-кластера не проверялся | Отдельный drill на managed PostgreSQL после его создания |
+| AutoSSH | Туннель поднимается вручную; `infrastructure/client/leadguard-tunnel.service.example` не применялся | Установить autossh/systemd на рабочей станции, проверить переподключение |
+| RPO продового объёма | Ежедневный `pg_dump` без WAL; RPO ≈ 24 ч, копия на той же VM | Настроить off-site/Object Storage и непрерывное архивирование |
+| Внешние уведомления | Alertmanager и канал доставки не настроены; firing виден только в локальном UI/API | Подключить канал после согласования |
 | Реальная amoCRM | Нет тестового аккаунта/документации | Получить доступ, подтвердить поля/лимиты/токены, добавить contract-тесты |
 | DataLens/Monium/Lockbox | Нет доступа/ресурсов | Подключить после согласования |
 | Antivirus | Не реализован | Внедрить сканер для коммерческого контура |

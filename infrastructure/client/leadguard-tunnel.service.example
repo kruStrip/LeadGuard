@@ -1,0 +1,36 @@
+# TEMPLATE ONLY — NOT APPLIED IN THIS CONTOUR.
+#
+# Client-side AutoSSH unit for the LeadGuard operator workstation. It keeps an
+# SSH tunnel to the VM alive so the loopback-only site and Prometheus stay
+# reachable without opening public HTTP ports.
+#
+# This file is not installed or verified. Before using it:
+#   1. replace <VM_PUBLIC_IP> and <PRIVATE_KEY_PATH>;
+#   2. confirm the workstation egress IP is still in allowed_ssh_cidrs;
+#   3. run `systemctl --user daemon-reload && systemctl --user enable --now leadguard-tunnel`;
+#   4. verify with `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/health/live`.
+#
+# Requires autossh and a user systemd instance (loginctl enable-linger $USER).
+
+[Unit]
+Description=LeadGuard SSH tunnel (loopback site + Prometheus)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=AUTOSSH_GATETIME=0
+ExecStart=/usr/bin/autossh -M 0 -N \
+  -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 \
+  -o ServerAliveCountMax=3 \
+  -o StrictHostKeyChecking=accept-new \
+  -i <PRIVATE_KEY_PATH> \
+  -L 18080:127.0.0.1:80 \
+  -L 19090:127.0.0.1:9090 \
+  ubuntu@<VM_PUBLIC_IP>
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

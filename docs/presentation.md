@@ -117,10 +117,10 @@
 - SSH только из доверенных CIDR; 6432 только из app-подсети.
 - systemd: API, publisher, delivery, reconcile, checks.
 - Nginx на loopback, CSP/security headers.
-- Независимая Cloud Function проверки БД.
-- Backup/restore drill и runbook.
+- Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
+- Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback и пятью systemd-сервисами. Smoke test пройден, расходы 2,20 ₽, грант 3 998 ₽. Не развёрнуты: managed PostgreSQL, Object Storage, Cloud Function, DataLens/Monium/Lockbox; публичный TLS/AutoSSH не заявляются.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и пятью systemd-сервисами. Smoke test, load test (p95 180.8 мс) и restore drill пройдены; pytest на VM — 150 passed; расходы 2,20 ₽, грант 3 998 ₽. Не развёрнуты: managed PostgreSQL, Object Storage, Cloud Function, DataLens/Monium/Lockbox; публичный TLS/AutoSSH не заявляются, внешней доставки алертов нет.
 
 ---
 
@@ -142,8 +142,8 @@
 
 - `/metrics`, JSON-логи с request/trace ID;
 - freshness, heartbeat, очередь, unknown delivery, SEV1;
-- алерты и дашборд;
-- независимая проверка БД вне VM.
+- Prometheus на loopback, алерты и дашборд; отказ API/БД проверен учениями;
+- независимая проверка БД вне VM — Cloud Function не развёрнута (`BLOCKED`).
 
 **BI:** SQL-представления и API; нулевой знаменатель — «нет данных».
 
@@ -157,14 +157,17 @@
 
 - `ruff` — PASS;
 - `mypy` — 71 файл, PASS;
-- `pytest` — **148 passed**, 1 warning, 32.19 s;
-- restore drill — PASS, контрольные count совпали, SHA-256 зафиксирован;
-- локальный load test — p95 **157 мс** при 10 конкурентных запросах.
+- `pytest` на облачной VM (`85ac036`) — **150 passed**, 1 warning, 88.26 s;
+- restore drill — PASS, контрольные count и SHA-256 совпали, RTO 1 с;
+- load test на VM — 200/200 ok, p95 **180.8 мс**, 85.88 rps;
+- автоматический backup — артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`);
+- аварийные учения — readiness 503, алерты `firing` и recovery.
 
 **Не подтверждено:**
 
-- N02 в облаке — NOT RUN;
-- RPO/RTO managed PostgreSQL — BLOCKED;
+- RPO/RTO managed PostgreSQL, off-site backup и WAL/PITR — BLOCKED;
+- публичный TLS, AutoSSH и production-режим — BLOCKED (только шаблоны);
+- внешняя доставка алертов — BLOCKED;
 - реальная amoCRM — BLOCKED;
 - DataLens/Monium/Lockbox — BLOCKED.
 
@@ -182,11 +185,11 @@
 
 **Итог:**
 
-- рабочий продукт локально;
+- рабочий продукт локально и на закрытой облачной VM;
 - честные границы;
-- воспроизводимые тесты;
-- инфраструктура готова к согласованному развёртыванию;
-- облако и реальная CRM — следующие шаги, а не выданное за факт.
+- воспроизводимые тесты — 150 passed на VM;
+- инфраструктура развёрнута: мониторинг, backup, контролируемые релизы;
+- managed-контур, публичный TLS и реальная CRM — следующие шаги, а не выданное за факт.
 
 ---
 

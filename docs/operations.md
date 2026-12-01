@@ -20,9 +20,11 @@
 
 ```bash
 systemctl is-active leadguard-api leadguard-publisher leadguard-delivery \
-  leadguard-reconcile leadguard-checks
+  leadguard-reconcile leadguard-checks prometheus prometheus-node-exporter \
+  prometheus-blackbox-exporter
 curl -fsS http://127.0.0.1:8000/health/live
 curl -fsS http://127.0.0.1:8000/health/ready
+systemctl list-timers leadguard-backup.timer --no-pager
 journalctl -u leadguard-api -u leadguard-delivery --since '-30 min' -p warning --no-pager
 ```
 
@@ -96,7 +98,8 @@ curl -fsS -b cookies.txt http://127.0.0.1:8000/api/v1/monitoring/status
 
 ## 7. Проверки и БД
 
-- `leadguard_checks` пишутся приложением и независимой Cloud Function (`database_external`). Если ВМ недоступна, внешняя проверка продолжает фиксировать состояние БД.
+- `leadguard_checks` пишутся приложением. Независимая Cloud Function (`database_external`) **не развёрнута**: при недоступности VM внешней проверки БД в текущем контуре нет, это `BLOCKED`.
+- Prometheus и exporters слушают только loopback; доступ — через SSH-туннель. Alertmanager и внешняя доставка уведомлений не настроены, поэтому firing-алерт виден только в локальном UI/API.
 - `health/ready` проверяет БД; при 503 приложение не должно получать трафик.
 - При недоступности БД источник не получает ложный ACK; заявка остаётся у источника.
 - После восстановления БД проверить: свежесть проверок, очередь, отсутствие «зависших» lease, сверку.

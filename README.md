@@ -25,8 +25,8 @@ LeadGuard — учебно-практический B2B-сервис, котор
 | Наблюдаемость | JSON-логи с request/trace ID, `/metrics` Prometheus, heartbeat воркеров, freshness проверок, алерты и дашборд |
 | BI | SQL-представления и API-аналитика с явным контролем знаменателей |
 | AI | Пять фиксированных ролей с read-only tenant-scoped инструментами; детерминированный адаптер по умолчанию |
-| Инфраструктура | Terraform для Yandex Cloud (без автоматического `apply`), systemd, Nginx, backup/restore drill, CI, runbooks |
-| Тесты | 148 тестов на реальном PostgreSQL: unit, integration, contract, security, E2E |
+| Инфраструктура | Terraform для Yandex Cloud (без автоматического `apply`), systemd, Nginx, автоматический backup, Prometheus на VM, deploy-скрипт, CI, runbooks |
+| Тесты | 150 тестов на реальном PostgreSQL: unit, integration, contract, security, E2E; пройдены локально и на облачной VM |
 
 ## Стек
 
@@ -118,7 +118,7 @@ Seed создаёт 3 компании, 9 пользователей, 5 исто
 .venv/bin/python -m pytest
 ```
 
-Фактический результат текущей ревизии: **148 passed, 1 warning in 32.19s**; ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
+Фактический результат текущей ревизии: **150 passed, 1 warning in 88.26s** на облачной VM (Python 3.12.3, ревизия `85ac036`); локальный снимок до двух последних тестов — 148 passed за 32.19 с. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
 
 ## Структура репозитория
 
@@ -145,8 +145,10 @@ docs/                   требования, архитектура, ADR, runbo
 ## Границы и честный статус
 
 - **Реальная amoCRM не подключена**: нет тестового аккаунта и подтверждённой документации API. Адаптер присутствует как явно заблокированный; учебный эмулятор обязателен и не выдаётся за amoCRM.
-- **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx и пятью systemd-сервисами; доступ через SSH-туннель, публичных портов нет. Managed PostgreSQL и Object Storage выключены. Фактические расходы и бюджет — в `docs/costs.md`; облачные load test, restore drill и AutoSSH не выдаются за выполненные.
-- **Load test и restore drill** выполнены локально и на облачной VM (load p95 180.8 мс; restore counts/SHA-256 совпали). Managed PostgreSQL, управляемый отказ БД и RPO продового объёма не подтверждены.
+- **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; доступ через SSH-туннель, публичных портов нет. Managed PostgreSQL и Object Storage выключены. Релизы идут через bare-репозиторий на VM и `scripts/deploy.sh`. Фактические расходы и бюджет — в `docs/costs.md`.
+- **Backup и мониторинг**: ежедневный `pg_dump` по таймеру (03:30 UTC, 14 дней, артефакт проверен восстановлением), Prometheus/node/blackbox на loopback. Копия лежит на той же VM, off-site backup и Alertmanager не настроены; firing-алерты видны только в локальном UI/API.
+- **Load test и restore drill** выполнены локально и на облачной VM (load p95 180.8 мс; restore counts/SHA-256 совпали, RTO 1 с на 532 KB). Отказ API/БД проверен: readiness 503, алерты `firing` и recovery. Managed PostgreSQL, RPO near-zero и RTO продового объёма не подтверждены.
+- **AutoSSH и публичный TLS** не настроены — в репозитории есть только не применённые шаблоны; production-режим не заявляется.
 - Одна ВМ — осознанное ограничение учебного контура; HA/SLA не заявляются.
 - AI-адаптер по умолчанию детерминированный; облачная модель может только пересказывать уже проверенные результаты инструментов.
 - Юридическое соответствие 152-ФЗ не заявляется: используются только синтетические данные, для коммерческого контура нужна отдельная правовая оценка.

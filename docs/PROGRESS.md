@@ -2,25 +2,25 @@
 
 **Дата среза:** 2026-12-01
 **Репозиторий:** `/home/kate/LeadGuard`
-**Локальная ревизия:** рабочее дерево; история коммитов — в `git log`
-**Окружение проверок:** Linux, Python 3.14.0, PostgreSQL 17 (Docker `leadguard-pg`, `127.0.0.1:55432`), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1.
+**Локальная ревизия:** `85ac036` (плюс правки документации; история — в `git log`)
+**Окружение проверок:** Linux, Python 3.14.0 локально и 3.12.3 на VM, PostgreSQL 17 (Docker) и 16.15 (VM), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1.
 
 ## Сводка по этапам
 
 | Этап | Содержание | Статус | Ключевое доказательство |
 |---|---|---|---|
 | 1 | Системное проектирование | DONE | `docs/requirements.md`, `architecture.md`, `data-model.md`, `security.md`, ADR 0001–0009 |
-| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 148 тестов |
+| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 150 тестов |
 | 3 | Ядро доставки | DONE | ingest + outbox + publisher/delivery, integration-тесты |
 | 4 | CRM-интеграции | DONE (эмулятор), BLOCKED (amoCRM) | контракт адаптера, 10 contract-тестов, режимы отказа |
 | 5 | Диагностика и восстановление | DONE | правила, инциденты, retry, reconciliation, recovery-тесты |
 | 6 | Пользовательский интерфейс | DONE (локально) | 20 шаблонов, 22 E2E-теста, CSP |
 | 7 | Документы и автоматизация | DONE (локально) | storage adapter, quarantine, checks, Cloud Function-шаблон |
-| 8 | Наблюдаемость и BI | DONE (локально), BLOCKED (DataLens) | `/metrics`, алерты, дашборд, analytics API |
+| 8 | Наблюдаемость и BI | DONE (локально + VM), BLOCKED (DataLens) | `/metrics`, Prometheus на VM, алерты, дашборд, analytics API |
 | 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
-| 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke test PASS; расходы 2,20 ₽ |
-| 11 | Безопасность, восстановление, IaC | DONE (локально + VM restore drill) | security-тесты, backup drill, hardening, Terraform |
-| 12 | Тестирование и приёмка | DONE (локально + cloud smoke/load/restore), NOT RUN (failure drill) | 148 passed; p95 180.8 мс на VM; restore VERIFIED; matrix F/N в `acceptance.md` |
+| 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 2,20 ₽ |
+| 11 | Безопасность, восстановление, IaC | DONE (локально + VM) | security-тесты, auto backup + restore, hardening, Terraform |
+| 12 | Тестирование и приёмка | DONE (локально + VM) | 150 passed на `85ac036`; p95 180.8 мс; failure drill PASS; matrix F/N |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
 | 14 | Коммерческое развитие | NOT_APPLICABLE (вне обязательного объёма) | гипотезы и ограничения в `docs/presentation.md` |
 
@@ -57,7 +57,7 @@
 ```text
 .venv/bin/python -m app.cli migrate   → migrations applied
 .venv/bin/python -m app.cli seed --force --leads 200 → 1000 leads, 5 sources, 3 companies
-.venv/bin/python -m pytest            → 148 passed
+.venv/bin/python -m pytest            → 150 passed (на VM, ревизия 85ac036)
 ```
 
 **Проблемы:** при обновлении окружения контейнер PostgreSQL останавливался; восстановление — `docker start leadguard-pg` и `pg_isready`. SQLite сознательно не используется.
@@ -130,8 +130,10 @@
 - Prometheus-метрики: HTTP, очередь, исходы доставки, инциденты, freshness, heartbeat, reconciliation.
 - Алерты: API down, readiness, backlog, oldest item, unknown delivery, SEV1, stale workers/checks/reconciliation, 5xx rate.
 - Дашборд `monitoring/dashboards/leadguard-overview.json` (JSON валиден).
+- На VM установлены Prometheus 2.45.3, node_exporter 1.7.0, blackbox_exporter 0.24.0; все listener'ы — loopback, четыре target `up`, правила загружены. Alertmanager/внешняя доставка не настраивались.
+- Метрики воркеров, очереди и сверки считаются из общей БД (`core/db_metrics.py`), а не из процесса API.
 - Analytics API: summary, series, quality, security; SQL-контроль знаменателей и пустых выборок.
-- `scripts/load_test.py`: локально 200/200 успешных запросов, 10 конкурентных, p95 **157.3 мс**, p99 191.4 мс, 72.78 rps; облачный прогон — NOT RUN.
+- `scripts/load_test.py`: локально 200/200 успешных запросов, 10 конкурентных, p95 **157.3 мс**, p99 191.4 мс, 72.78 rps; на VM — 200/200, p95 **180.8 мс**, 85.88 rps.
 
 ## Этап 9 — ИИ-агенты
 
@@ -157,14 +159,18 @@
 - `scripts/smoke_test.py`: health/live, health/ready, login, api/leads, web/app, metrics — 200, `SMOKE TEST PASSED`.
 - Load test на VM: 200/200 ok, p95 180.8 мс, 85.88 rps.
 - Restore drill на VM (локальный PostgreSQL): counts совпали, SHA-256 зафиксирован, RTO 1 с на 532 KB синтетики.
+- Ежедневный backup: `leadguard-backup.timer` (03:30 UTC, retention 14 дней), артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`).
+- Prometheus/node_exporter/blackbox_exporter на loopback; все target `up`. Внешняя доставка алертов не настроена.
+- Аварийные учения: API stop → `LeadGuardApiDown` firing и recovery; PostgreSQL stop → readiness 503 и `LeadGuardDatabaseMetricFailed` firing; оба восстановились.
+- Доставка релизов: bare-репозиторий `/srv/leadguard.git`, рабочая копия `/opt/leadguard`, релиз `85ac036` через `scripts/deploy.sh`.
 - Доступ только через SSH-туннель на loopback; публичные 80/443/5432/8000 закрыты security group.
 - Фактические расходы: 2,20 ₽ за 30 дней, грант 3 998 ₽ из 4 000 ₽.
 
-**Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; управляемый отказ БД, AutoSSH и RPO продового объёма не проверены; Git-remote на VM не настроен.
+**Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; off-site backup, WAL/PITR и RPO продового объёма не настроены; AutoSSH/TLS — только шаблоны без применения; Alertmanager и внешний канал уведомлений отсутствуют.
 
 ## Этап 11 — безопасность, восстановление, IaC
 
-**Статус:** DONE (локально); облачная часть — BLOCKED.
+**Статус:** DONE (локально + VM); managed PostgreSQL, off-site backup и WAL/PITR — BLOCKED.
 
 - Security headers, CSP, HttpOnly/SameSite, CSRF, rate limit, Argon2id, маскирование логов.
 - Негативные тесты tenant isolation и auth/CSRF: `test_tenant.py` (7), `test_auth_csrf.py` (7).
@@ -173,36 +179,41 @@
 - В ходе drill найден и исправлен дефект скрипта: таблица `audit_log` заменена на фактическую `audit_logs`; повторный прогон успешен.
 - `docs/backup-restore.md`, `docs/runbooks/restore.md`, `docs/security-hardening.md`.
 - Terraform не содержит секретов; state/tfvars исключены `.gitignore`.
+- Автоматический backup: `/usr/local/sbin/leadguard-backup.sh` + service/timer/tmpfiles; ежедневно 03:30 UTC, retention 14 дней, root-only `/var/backups/leadguard`; первый артефакт 549 995 B, SHA-256 `a666d4bb…fabe7`, восстановление `BACKUP_ARTIFACT_VERIFIED`.
+- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 150 passed.
 
-**Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED; управляемый отказ БД и RPO продового объёма не проверены. Restore drill на локальном PostgreSQL VM выполнен (RTO 1 с на 532 KB, counts + SHA-256).
+**Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED; WAL/PITR, off-site копия и RPO продового объёма не настроены. Restore drill и автоматический backup на локальном PostgreSQL VM выполнены.
 
 ## Этап 12 — тестирование и приёмка
 
-**Статус:** DONE для локального контура и облачного smoke/load/restore drill; управляемый отказ БД, AutoSSH и RPO продового объёма — NOT RUN/BLOCKED.
+**Статус:** DONE для локального и облачного контура; managed RPO/RTO, AutoSSH и публичный TLS — BLOCKED.
 
-Фактический прогон 2026-12-01:
+Фактический прогон на облачной VM, ревизия `85ac036`:
 
 ```text
-.venv/bin/ruff check backend simulators tests functions scripts
+ruff check backend simulators tests functions scripts
 All checks passed!
 
-.venv/bin/mypy backend
+mypy backend
 Success: no issues found in 71 source files
 
-.venv/bin/python -m pytest
-148 passed, 1 warning in 32.19s
+.venv/bin/python -m pytest -o addopts="--strict-markers" -q
+150 passed, 1 warning in 88.26s (0:01:28)
 ```
 
-Покрытие по категориям: 12 unit (диагностика) + 10 unit (агенты), 8 ingest, 5 outbox, 3 vertical slice, 8 recovery, 6 retry, 5 reconciliation, 9 documents, 10 checks, 5 readiness, 5 worker, 6 source simulator, 8 leads API, 2 trace, 10 contract, 7 tenant, 7 auth/CSRF, 22 E2E. Сумма — 148.
+Локальный снимок до двух последних тестов: 148 passed за 32.19 с. Покрытие на текущем HEAD: 12 unit (диагностика) + 10 unit (агенты), 8 ingest, 5 outbox, 3 vertical slice, 8 recovery, 6 retry, 6 reconciliation, 9 documents, 10 checks, 6 readiness, 5 worker, 6 source simulator, 8 leads API, 2 trace, 10 contract, 7 tenant, 7 auth/CSRF, 22 E2E. Сумма — 150.
 
-Дополнительные локальные проверки:
+Дополнительные проверки:
 
 ```text
-scripts/backup_check.sh  → RESTORE VERIFIED, SHA-256 1bbbfb…8526, контрольные count совпали
-scripts/load_test.py     → 200/200 ok, p95 157.3 ms, p99 191.4 ms, 72.78 rps, concurrency 10
+scripts/backup_check.sh (VM)      → RESTORE VERIFIED, SHA-256 e3c77f…dfea, RTO 1 с
+leadguard-backup + temp restore   → BACKUP_ARTIFACT_VERIFIED, 1000 leads
+scripts/load_test.py (VM)         → 200/200 ok, p95 180.8 ms, p99 190.8 ms, 85.88 rps
+failure drill (API/DB stop)       → readiness 503, алерты firing и recovery ≤3 мин
+deploy.sh master                  → release 85ac036 deployed and smoke-tested
 ```
 
-Непроверенное честно помечено: нагрузочный тест ≤2 с на облачном стенде (N02) — NOT RUN (локально PASS); обнаружение сбоя БД ≤10 мин и RPO/RTO (N03) — NOT RUN/BLOCKED; бюджет и фактические расходы (N05) — BLOCKED.
+Непроверенное честно помечено: managed-backup/WAL и RPO near-zero — NOT RUN/BLOCKED; AutoSSH, публичный TLS и production-режим — BLOCKED (только шаблоны); внешняя доставка алертов не настроена; реальная amoCRM — BLOCKED.
 
 ## Этап 13 — документация и защита
 
@@ -223,10 +234,11 @@ scripts/load_test.py     → 200/200 ok, p95 157.3 ms, p99 191.4 ms, 72.78 rps, 
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill выполнены. Осталось: управляемый отказ БД, AutoSSH, TLS и мониторинг ресурсов. Публичный TLS/AutoSSH и production-режим (`APP_ENV=production`) не заявляются.
+1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup, мониторинг и аварийные учения выполнены. Осталось: managed PostgreSQL/WAL/off-site backup, AutoSSH, публичный TLS и внешняя доставка алертов. Публичный TLS/AutoSSH и production-режим (`APP_ENV=production`) не заявляются.
 2. **amoCRM** — получить тестовый аккаунт и документацию, подтвердить поля/лимиты/токены, включить контрактные тесты на реальном API. До этого статус BLOCKED; эмулятор не выдаётся за реальную CRM.
 3. **N02** — PASS локально и на VM (p95 157.3 / 180.8 мс, 200/200 ok).
-4. **N03/F10** — restore drill на VM PASS (counts + SHA-256, RTO 1 с на 532 KB); управляемый отказ БД, RPO продового объёма и AutoSSH не проверены; managed PostgreSQL не создавался.
+4. **N03/F10** — PASS: restore drill и автоматический backup проверены; отказ API/БД обнаружен ≤3 мин, readiness 503 через ~100 мс, RTO 1 с на 532 KB. Managed RPO near-zero и off-site копия — BLOCKED; AutoSSH — шаблон без применения.
 5. **N05** — бюджет согласован, алерт активен, расходы сняты; далее контролировать остаток гранта (до 20.01.2027) и потребление.
 6. **Git** — история оформлена английскими коммитами; далее поддерживать атомарные коммиты и не добавлять секреты/`var/`.
 7. **GitHub Actions** — workflow не запускался на GitHub; проверен только локальный эквивалент.
+8. **Мониторинг** — Prometheus видит firing-алерты, но Alertmanager и канал уведомлений отсутствуют; дежурный должен смотреть UI/API.

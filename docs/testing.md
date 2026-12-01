@@ -55,6 +55,14 @@ $ .venv/bin/python -m pytest
 148 passed, 1 warning in 32.19s
 ```
 
+Локальный снимок сделан до двух последних тестов. Актуальный HEAD `85ac036` проверен на облачной VM (Python 3.12.3, PostgreSQL 16.15):
+
+```text
+$ sudo -u leadguard bash -lc 'set -a; . /etc/leadguard/leadguard-test.env; set +a; \
+    .venv/bin/python -m pytest -o addopts="--strict-markers" -q'
+150 passed, 1 warning in 88.26s (0:01:28)
+```
+
 Единственное предупреждение — deprecation от `starlette.testclient` про `httpx`; на результат не влияет.
 
 ### Состав набора (фактический collect)
@@ -72,15 +80,15 @@ $ .venv/bin/python -m pytest
 | `tests/integration/test_vertical_slice.py` | 3 | ingest → outbox → CRM → сверка |
 | `tests/integration/test_recovery.py` | 8 | timeout-after-create, UNKNOWN, безопасный retry |
 | `tests/integration/test_retry.py` | 6 | backoff, 429/5xx, предусловия |
-| `tests/integration/test_reconciliation.py` | 5 | confirmed/mismatch/missing/unavailable/stale |
+| `tests/integration/test_reconciliation.py` | 6 | confirmed/mismatch/missing/unavailable/stale, пропуск без CRM |
 | `tests/integration/test_documents.py` | 9 | версии, quarantine, hash, права, подмена |
 | `tests/integration/test_checks.py` | 10 | freshness, внешние проверки, инциденты |
-| `tests/integration/test_readiness.py` | 5 | health/ready, недоступная БД, отсутствие ложного ACK |
+| `tests/integration/test_readiness.py` | 6 | health/ready, недоступная БД, DB-backed метрики |
 | `tests/integration/test_worker.py` | 5 | циклы, heartbeat, падение worker |
 | `tests/integration/test_source_simulator.py` | 6 | подпись, ошибки, duplicate/conflict |
 | `tests/integration/test_trace.py` | 2 | сквозной trace ID |
 | `tests/e2e/test_web.py` | 22 | вход, страницы, 403, CSRF, logout, CSP, статика |
-| **Итого** | **148** | |
+| **Итого** | **150** | |
 
 ## 5. Нагрузочный тест (локально)
 
@@ -103,7 +111,7 @@ p99_ms: 191.4
 mean_ms: 110.2
 ```
 
-Это **локальная** проверка, а не подтверждение N02 в облаке. Требование N02 — p95 ≤ 2 с при 10 пользователях; локально p95 = 157 мс, но облачная конфигурация, сеть и managed PostgreSQL не проверены. Для приёмки нужен прогон на согласованном стенде.
+Это **локальная** проверка. На облачной VM тот же сценарий против loopback API дал 200/200 ok, p95 **180.8 мс**, p99 190.8 мс, 85.88 rps. Требование N02 — p95 ≤ 2 с при 10 пользователях — выполнено с большим запасом. Managed PostgreSQL и внешняя сеть не проверялись.
 
 ## 6. Restore drill (локально)
 
@@ -116,15 +124,18 @@ scripts/backup_check.sh
 
 Фактический результат: dump SHA-256 `1bbbfb…8526`, контрольные count совпали (1000 leads, 1000 outbox, 894 attempts, 6 audit_logs, 9 checks, 3 companies, 1 document), `RESTORE VERIFIED`. Подробности — `docs/backup-restore.md`.
 
-Облачный restore — **BLOCKED**; RPO/RTO не подтверждены.
+Облачный restore drill выполнен на VM с локальным PostgreSQL: count и SHA-256 совпали, RTO 1 с на 532 KB, артефакт ежедневного backup также восстановлен (`BACKUP_ARTIFACT_VERIFIED`). Managed PostgreSQL, WAL/PITR и off-site копия — **BLOCKED**.
 
 ## 7. Что не покрыто / NOT RUN
 
 | Проверка | Статус | Причина |
 |---|---|---|
-| N02 в облаке | NOT RUN | нет стенда; локальный результат есть |
-| N03 обнаружение сбоя БД ≤10 мин | NOT RUN | нужен управляемый отказ и независимая функция |
-| RPO/RTO на managed PostgreSQL | BLOCKED | нет кластера/бэкапов |
+| N02 в облаке | PASS | VM loopback: p95 180.8 мс, 200/200 |
+| N03 обнаружение сбоя БД ≤10 мин | PASS (VM drill) | readiness 503, алерт firing ≤95 с |
+| RPO/RTO на managed PostgreSQL | BLOCKED | нет кластера/бэкапов; локальный RTO 1 с на 532 KB |
+| Off-site backup / WAL/PITR | BLOCKED | копия на той же VM, Object Storage не создан |
+| Публичный TLS/AutoSSH | BLOCKED | только шаблоны, не применены |
+| Внешняя доставка алертов | BLOCKED | нет Alertmanager/канала |
 | Реальная amoCRM | BLOCKED | нет тестового аккаунта/документации |
 | DataLens/Monium/Lockbox | BLOCKED | нет доступа/ресурсов |
 | Penetration test | NOT RUN | вне объёма |

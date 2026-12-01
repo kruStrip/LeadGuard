@@ -1,8 +1,9 @@
 # LeadGuard — протокол приёмочного прогона
 
 **Дата:** 2026-12-01
-**Окружение:** Linux, Python 3.14.0, PostgreSQL 17.12 (Docker `leadguard-pg`, `127.0.0.1:55432`), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1, Terraform 1.9.8 (локальная проверка IaC).
-**Ревизия:** рабочее дерево; история коммитов — в `git log`.
+**Окружение (локально):** Linux, Python 3.14.0, PostgreSQL 17.12 (Docker `leadguard-pg`, `127.0.0.1:55432`), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1, Terraform 1.9.8 (локальная проверка IaC).
+**Окружение (облако):** Ubuntu 24.04.5, Python 3.12.3, PostgreSQL 16.15, ревизия `85ac036`.
+**Ревизия:** `85ac036` на облачной VM; локальный снимок тестов относился к более раннему дереву.
 **Секреты:** в отчёт не включены; тестовые значения синтетические.
 
 ## 1. Качество кода
@@ -25,7 +26,16 @@ $ .venv/bin/python -m pytest
 148 passed, 1 warning in 32.19s
 ```
 
-Предупреждение: `StarletteDeprecationWarning` про `httpx` в `starlette.testclient`; не является ошибкой.
+Это снимок локального дерева до добавления двух тестов (readiness для DB-backed метрик и пропуск сверки без CRM). Актуальная проверка выполнена на облачной VM на ревизии `85ac036`:
+
+```text
+$ cd /opt/leadguard
+$ sudo -u leadguard bash -lc 'set -a; . /etc/leadguard/leadguard-test.env; set +a; \
+    .venv/bin/python -m pytest -o addopts="--strict-markers" -q'
+150 passed, 1 warning in 88.26s (0:01:28)
+```
+
+Предупреждение: `StarletteDeprecationWarning` про `httpx` в `starlette.testclient`; не является ошибкой. Новые тесты: `test_readiness` (метрики из общей БД) и `test_reconciliation_skips_when_no_crm_is_configured`.
 
 Фактический состав (collect):
 
@@ -42,15 +52,17 @@ $ .venv/bin/python -m pytest
 | `tests/integration/test_vertical_slice.py` | 3 |
 | `tests/integration/test_recovery.py` | 8 |
 | `tests/integration/test_retry.py` | 6 |
-| `tests/integration/test_reconciliation.py` | 5 |
+| `tests/integration/test_reconciliation.py` | 6 |
 | `tests/integration/test_documents.py` | 9 |
 | `tests/integration/test_checks.py` | 10 |
-| `tests/integration/test_readiness.py` | 5 |
+| `tests/integration/test_readiness.py` | 6 |
 | `tests/integration/test_worker.py` | 5 |
 | `tests/integration/test_source_simulator.py` | 6 |
 | `tests/integration/test_trace.py` | 2 |
 | `tests/e2e/test_web.py` | 22 |
-| **Итого** | **148** |
+| **Итого** | **150** |
+
+Таблица соответствует ревизии `85ac036`; на VM эти же 150 тестов пройдены за 88.26 с.
 
 ## 3. Terraform
 
@@ -62,7 +74,7 @@ $ terraform validate
 Success! The configuration is valid.
 ```
 
-Terraform 1.9.8, провайдер `yandex-cloud/yandex` 0.257.0. `terraform plan`/`apply` не выполнялись.
+Terraform 1.9.8, провайдер `yandex-cloud/yandex` 0.257.0. `terraform plan`/`apply` выполнены 2026-12-01; state хранится только локально и не коммитится.
 
 ## 4. Restore drill (локально)
 
@@ -105,7 +117,7 @@ p99_ms: 191.4
 mean_ms: 110.2
 ```
 
-Это локальный результат, не облачный. N02 в целевом контуре — NOT RUN.
+Это локальный результат; облачный прогон на loopback VM также PASS (200/200, p95 180.8 мс) — см. §9.
 
 ## 6. Smoke test
 
@@ -119,25 +131,25 @@ mean_ms: 110.2
 | F02 | PASS (локально) | ingest/outbox, 8+5 тестов, дубли/409 |
 | F03 | PASS (локально) | trace/events, 2 теста + recovery |
 | F04 | PASS (локально) | 12 unit-тестов диагностики |
-| F05 | PASS (локально) | 8 recovery + 6 retry + 5 reconciliation |
+| F05 | PASS (локально + VM drill) | 8 recovery + 6 retry + 6 reconciliation; аварийные учения на VM |
 | F06 | PASS (локально) | 7 tenant + 7 auth/CSRF + E2E RBAC |
 | F07 | PASS (локально) | 9 documents, hash/quarantine/права |
 | F08 | PASS (локально), BLOCKED (Cloud Function) | checks 10; функция не развёрнута |
 | F09 | PASS (локально, deterministic), BLOCKED (DataLens) | agents 10 + analytics API; DataLens не подключён |
-| F10 | PASS (локально drill), BLOCKED (облако) | restore drill; AutoSSH/облако не проверены |
+| F10 | PASS (restore + auto backup), BLOCKED (AutoSSH) | restore drill, `BACKUP_ARTIFACT_VERIFIED`; AutoSSH — только шаблон |
 | N01 | PASS (облачный стенд) | VM `fhm2662lthborus1eida`, 5 сервисов `active`, smoke PASS; публичный TLS не заявлен |
-| N02 | NOT RUN (облако), локально p95 157 мс | облачный load test не выполнялся |
-| N03 | NOT RUN/BLOCKED | нет управляемого отказа/облачной БД |
+| N02 | PASS (локально и облако) | локально p95 157.3 мс; VM p95 180.8 мс, 200/200 ok |
+| N03 | PASS (drill) | readiness 503 через ~100 мс; алерты firing ≤95 с (DB) и ~3 мин (API); RTO 1 с на 532 KB |
 | N04 | PASS (локально) | security-тесты, синтетика, ревизия |
 | N05 | PASS | бюджет 3 999 ₽, алерт активен, расход 2,20 ₽, грант 3 998 ₽ |
 
 ## 8. Ограничения и следующий прогон
 
-1. Выполнить облачный load test (`scripts/load_test.py`) и зафиксировать p95.
-2. Провести restore drill на облачном контуре (локальный PostgreSQL) и зафиксировать RPO/RTO; managed PostgreSQL не создавался.
-3. Развернуть Cloud Function и проверить `database_external` при остановленной VM.
-4. Подключить реальную amoCRM после получения тестового аккаунта/документации.
-5. Настроить AutoSSH и публичный TLS, если потребуется контур вне SSH-туннеля; в production-режиме нужен `APP_COOKIE_SECURE=true`.
+1. Managed PostgreSQL, непрерывная архивация WAL и RPO near-zero не настроены; off-site backup отсутствует. Фактический RPO учебного контура — до 24 ч (ежедневный дамп), RTO измерен на 532 KB синтетики.
+2. Cloud Function не развёрнута: проверить `database_external` при остановленной VM нельзя.
+3. Реальная amoCRM не подключена: нужен тестовый аккаунт и подтверждённая документация API.
+4. AutoSSH и публичный TLS не применены — есть только шаблоны `infrastructure/client/leadguard-tunnel.service.example` и `infrastructure/nginx/leadguard-tls.conf.example`; в production-режиме нужен `APP_COOKIE_SECURE=true` и TLS.
+5. Alertmanager и внешний канал уведомлений не настроены: firing-алерты видны только через SSH-туннель в локальном Prometheus/UI.
 6. Контролировать остаток гранта (до 20.01.2027) и потребление.
 
 До выполнения этих пунктов соответствующие статусы остаются `BLOCKED`/`NOT RUN`; они не выдаются за PASS.
@@ -233,13 +245,67 @@ RTO: 1 с (для 532 KB синтетических данных; не пере�
 RPO: равен моменту снятия dump (ручной режим, без WAL/архивации)
 ```
 
-Важно: RTO 1 с — измерение на маленькой синтетической БД, а не обещание для продового объёма. RPO при ручном dump не равен нулю: всё, что записано после дампа, потеряется. Managed PostgreSQL, непрерывная архивация WAL и автоматические бэкапы не настраивались.
+Важно: RTO 1 с — измерение на маленькой синтетической БД, а не обещание для продового объёма. RPO при ежедневном dump не равен нулю: всё, что записано после дампа, потеряется (до 24 ч). Managed PostgreSQL, непрерывная архивация WAL и off-site копии не настраивались.
+
+### Автоматический backup (VM)
+
+Установлены `/usr/local/sbin/leadguard-backup.sh`, `leadguard-backup.service`, `leadguard-backup.timer` и tmpfiles-правило для `/var/backups/leadguard` (0700 root:root). Расписание — ежедневно `03:30 UTC`, retention 14 дней, следующий запуск `2026-12-02 03:35:52 UTC` (с учётом randomized delay).
+
+```text
+next run (recorded): Tue 2026-12-02 03:35:52 UTC
+$ sudo /usr/local/sbin/leadguard-backup.sh
+backup ok: file=/var/backups/leadguard/leadguard-<stamp>.dump
+  size_bytes=549995
+  sha256=a666d4bb5fa1e67e299b3ef1d24235cda8cc2695cae1bf69f03172b7f22fabe7
+  retention_days=14
+```
+
+Артефакт восстановлен во временную БД: 1000 заявок совпали, `BACKUP_ARTIFACT_VERIFIED`. Копия лежит на той же VM — это защита от ошибки оператора/миграции, но не от потери диска.
+
+### Аварийные учения (VM)
+
+```text
+PostgreSQL stop   14:18:35Z
+  /health/ready   503 через ~100 мс, /health/live остался 200
+  recovery        14:18:38Z (~50 мс), все сервисы active
+
+API stop          14:35:15Z → 14:38:10Z
+  LeadGuardApiDown  firing, восстановление 14:38:12Z
+
+PostgreSQL stop   14:39:05Z → 14:40:40Z
+  /health/ready    503
+  LeadGuardDatabaseMetricFailed firing, восстановление 14:40:42Z
+```
+
+Оба алерта после восстановления вернулись в `inactive`. Единственный оставшийся `firing` — честный seeded-алерт `LeadGuardOpenSev1Incident` об открытом SEV1-инциденте, а не сбой инфраструктуры.
+
+### Мониторинг (VM)
+
+```text
+$ systemctl is-active prometheus prometheus-node-exporter prometheus-blackbox-exporter
+active active active
+$ sudo ss -lntp | grep -E ':(9090|9100|9115)\b'
+127.0.0.1:9090  prometheus
+127.0.0.1:9100  node_exporter
+127.0.0.1:9115  blackbox_exporter
+```
+
+Все четыре scrape-target `up`; правила загружены. Alertmanager и внешняя доставка отсутствуют, доступ — через SSH-туннель на `127.0.0.1:9090`. Метрики воркеров/сверки считаются из общей БД, поэтому не зависят от процесса, который отдаёт `/metrics`.
+
+### Контролируемый релиз и исправление сверки
+
+Код доставляется в `/srv/leadguard.git` → `/opt/leadguard`; релиз `85ac036` выполнен `scripts/deploy.sh master --yes` с обязательным `SMOKE_PASSWORD`, миграцией отдельной ролью и smoke-тестом (все 200, `SMOKE TEST PASSED`).
+
+В ходе проверки найдены и исправлены две эксплуатационные ошибки:
+
+1. Воркер сверки падал каждые 300 с с `ConfigurationError: CRM emulator is disabled in this environment`, потому что все seed-интеграции — `emulator`, а `CRM_EMULATOR_ENABLED=false`. Теперь сверка пропускает интеграции, для которых нельзя построить рабочий адаптер, и завершает цикл предупреждением `reconciliation skipped: no usable CRM integration is configured` вместо аварии.
+2. Heartbeat воркера с длинным интервалом обновлялся только раз в цикл (300 с), из-за чего алерт `LeadGuardWorkerStale` мог ложно срабатывать. Теперь ожидание разбито на шаги и heartbeat пишется каждые `WORKER_HEARTBEAT_SECONDS` (30 с); после релиза возраст heartbeat ≈ 20 с.
 
 ### Расходы
 
 ```text
-billing account  dn2cwej4nar2ejuuirsb (account-rigel-1469)
-budget           LeadGuard monthly limit 3999 RUB (dn2t01neai8evao3rvde), 80%/100%, Active
+billing account  <redacted: не публикуется в Git>
+budget           LeadGuard monthly limit 3999 RUB (<budget-id>), 80%/100%, Active
 consumption      2,20 ₽ за 30 дней (консоль, 2026-12-01)
 grant            3 998 ₽ / 4 000 ₽, до 20.01.2027
 estimate         2 994,85 ₽/мес при тарифах с НДС
@@ -249,7 +315,8 @@ estimate         2 994,85 ₽/мес при тарифах с НДС
 
 ### Что этот прогон не подтверждает
 
-- Публичный TLS, домен, AutoSSH и production-режим (`APP_ENV=production`): не настроены.
+- Публичный TLS, домен, AutoSSH и production-режим (`APP_ENV=production`): не настроены; есть только не применённые шаблоны.
 - Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, DataLens, Monium: не создавались.
-- Managed-backup/WAL, RPO near-zero и RTO для продового объёма: не подтверждены; измеренный RTO 1 с относится к 532 KB синтетики.
+- Managed-backup/WAL, RPO near-zero и RTO для продового объёма: не подтверждены; измеренный RTO 1 с относится к 532 KB синтетики, ежедневный RPO — до 24 ч.
 - Реальная amoCRM: недоступна.
+- Внешняя доставка алертов: нет Alertmanager/канала; firing виден только в локальном UI/API.

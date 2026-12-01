@@ -84,7 +84,9 @@
 - Lockbox/KMS: **не настроены**; секреты сгенерированы на VM и лежат в `/etc/leadguard/leadguard.env` (root:leadguard 0640) и `/root/leadguard-migrate.dsn` (0600).
 - Audit Trails, Security Deck: **не подключены**.
 - TLS БД: **не настроен** — локальный PostgreSQL слушает loopback без TLS; порт 6432 зарезервирован под будущий managed-контур.
-- Cloud Backup: **не настроен**; есть только ручной локальный backup/restore-скрипт.
+- Cloud Backup: **не настроен**; работает ежедневный локальный `pg_dump` на той же VM (`/var/backups/leadguard`, root-only, 14 дней), плюс ручной backup/restore-скрипт. Off-site копия отсутствует.
+- Мониторинг: Prometheus `127.0.0.1:9090`, node_exporter `127.0.0.1:9100`, blackbox_exporter `127.0.0.1:9115`. Наружу не публикуются, доступ — через SSH-туннель. Alertmanager и внешняя доставка алертов отсутствуют: срабатывание видно только в локальном UI/API, поэтому алерт не заменяет дежурного.
+- Релизы: только `scripts/deploy.sh` из `/srv/leadguard.git`; `SMOKE_PASSWORD` обязателен, миграции идут отдельной ролью `leadguard_migrate`, приложение DDL не имеет.
 - UFW/Fail2ban: **не настраивались**; входящий доступ ограничен security group.
 
 ## 7. 152-ФЗ и коммерческий контур

@@ -15,13 +15,18 @@ Yandex Cloud VPC 10.42.0.0/16
   │           ├── Nginx 127.0.0.1:80
   │           ├── leadguard-api 127.0.0.1:8000
   │           ├── publisher / delivery / reconcile / checks
-  │           └── локальный PostgreSQL 16.15 127.0.0.1:5432
+  │           ├── локальный PostgreSQL 16.15 127.0.0.1:5432
+  │           ├── Prometheus 127.0.0.1:9090 + node/blackbox exporters
+  │           ├── leadguard-backup.timer → /var/backups/leadguard
+  │           └── bare Git remote /srv/leadguard.git → /opt/leadguard
   └── db-подсеть 10.42.20.0/24
         └── резерв под managed PostgreSQL; сейчас не используется
 ```
 
 - Публичный IP `84.201.175.109` нужен только для SSH и туннеля.
 - Порты 80/443/8000/5432 наружу не открыты; security group разрешает ingress только 22 с доверенного CIDR и 6432 из app-подсети.
+- Мониторинг слушает только loopback: `9090` (Prometheus), `9100` (node_exporter), `9115` (blackbox_exporter). Alertmanager и внешняя доставка уведомлений не настроены — сработавшие алерты видны только в локальном UI/API.
+- Ежедневный backup — на той же VM (`/var/backups/leadguard`, root-only). Это защита от ошибки оператора, а не от потери диска; off-site копия не настроена.
 - Egress ограничен 443/TCP, 53/UDP, 123/UDP. Поэтому apt на VM переведён на HTTPS-зеркала — это не ослабление, а следствие политики.
 - Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, Monium, DataLens не создавались.
 
@@ -89,19 +94,19 @@ sudo apt-get update
 sudo apt-get install -y postgresql nginx python3.12-venv python3-pip git rsync curl ca-certificates
 ```
 
-Код на VM в этой поставке скопирован через `rsync`/`tar` с локальной машины, потому что удалённый Git-remote не настраивался:
+Код доставляется через bare Git-репозиторий на VM: `ubuntu@84.201.175.109:/srv/leadguard.git`, рабочая копия — `/opt/leadguard` (владелец `leadguard`, `safe.directory` настроен). Первичная установка:
 
 ```bash
-tar -czf - --exclude=.venv --exclude='*.tfstate*' --exclude=.terraform \
-  --exclude=var --exclude=__pycache__ --exclude=.env -C <repo> . \
-  | ssh <admin>@<public-ip> 'sudo tar -xz -C /opt/leadguard'
+sudo adduser --system --group --home /opt/leadguard --shell /bin/bash leadguard
+sudo git clone /srv/leadguard.git /opt/leadguard
 sudo chown -R leadguard:leadguard /opt/leadguard
+sudo -u leadguard git config --global --add safe.directory /opt/leadguard
 
 sudo -u leadguard -H python3 -m venv /opt/leadguard/.venv
 sudo -u leadguard -H /opt/leadguard/.venv/bin/pip install -e /opt/leadguard
 ```
 
-`terraform.tfvars`, state, `.env` и приватные ключи в архив не попадают.
+`/opt/leadguard/.git/info/exclude` содержит `.cache/` и `.gitconfig`; `terraform.tfvars`, state, `.env` и приватные ключи в репозиторий не попадают. Дальнейшие релизы — только через `scripts/deploy.sh` (см. §10).
 
 ## 5. Конфигурация
 
@@ -191,6 +196,32 @@ journalctl -u leadguard-api -n 100 --no-pager
 
 Все пять юнитов `active`; ошибок конфигурации/подключения к БД в журнале нет.
 
+Ежедневный backup ставится отдельно (root, `oneshot`):
+
+```bash
+sudo install -m 0755 infrastructure/backup/leadguard-backup.sh /usr/local/sbin/leadguard-backup.sh
+sudo install -m 0644 infrastructure/systemd/leadguard-backup.service \
+  infrastructure/systemd/leadguard-backup.timer /etc/systemd/system/
+sudo install -m 0644 infrastructure/systemd/leadguard-backup.tmpfiles.conf \
+  /etc/tmpfiles.d/leadguard-backup.conf
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/leadguard-backup.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now leadguard-backup.timer
+systemctl list-timers leadguard-backup.timer
+```
+
+Таймер: `03:30 UTC`, `Persistent=true`, `RandomizedDelaySec=600`, retention 14 дней. Скрипт читает DSN из `/root/leadguard-migrate.dsn` (0600), переводит `postgresql+psycopg://` в `postgresql://`, проверяет `pg_restore --list`, удаляет частичный дамп при ошибке. Подробности — `docs/backup-restore.md`.
+
+Мониторинг ставится скриптом, который сам прибивает все listener'ы к loopback:
+
+```bash
+sudo ENV_FILE=/etc/leadguard/leadguard.env infrastructure/monitoring/install.sh
+systemctl is-active prometheus prometheus-node-exporter prometheus-blackbox-exporter
+sudo ss -lntp | grep -E ':(9090|9100|9115)\b'
+```
+
+Доступ к Prometheus — только через туннель: `ssh -N -L 19090:127.0.0.1:9090 ubuntu@84.201.175.109`, затем <http://127.0.0.1:19090>. Alertmanager не устанавливался.
+
 ## 8. Nginx
 
 ```bash
@@ -254,19 +285,43 @@ curl -m 3 http://<private-ip>:80/   # должно быть отказано
 ## 10. Контролируемый релиз
 
 ```bash
-sudo APP_DIR=/opt/leadguard scripts/deploy.sh <git-ref> --yes
+cd /opt/leadguard
+sudo APP_DIR=/opt/leadguard SMOKE_PASSWORD='<demo-admin-password>' \
+  bash scripts/deploy.sh master --yes
 ```
 
-Скрипт:
+`SMOKE_PASSWORD` обязателен: без него скрипт завершается с ошибкой до любых изменений. Скрипт:
 
-1. печатает текущую/целевую ревизию;
+1. печатает текущую ревизию и напоминает снять проверенный backup;
 2. при заданных `BACKUP_SOURCE_DSN`/`BACKUP_TARGET_DSN` выполняет restore-check;
-3. делает `git fetch`, checkout в detached HEAD;
-4. переустанавливает пакет и применяет миграции;
-5. перезапускает пять сервисов и проверяет `is-active`;
-6. запускает smoke test.
+3. делает `git fetch --tags --prune origin`; имя ветки резолвится в свежий `origin/<branch>`, а не в устаревший локальный ref;
+4. переходит в detached HEAD на целевой commit;
+5. переустанавливает пакет в venv;
+6. загружает `/etc/leadguard/leadguard.env` и `/root/leadguard-migrate.dsn`, применяет миграции ролью `leadguard_migrate`;
+7. перезапускает пять сервисов, проверяет `is-active`, печатает журнал при падении;
+8. запускает smoke test (с `METRICS_TOKEN`, если он есть в env).
 
-Для работы `deploy.sh` нужен Git-remote на VM. В текущей поставке его нет: код доставлен копированием, поэтому повторный релиз требует либо настроить remote, либо повторить rsync и вручную выполнить шаги миграции/рестарта.
+Фактический прогон 2026-12-01 на ревизии `85ac036`:
+
+```text
+current release: 05448a6
+target release:  85ac036
+migrations applied
+health/live: 200
+health/ready: 200
+login: 200
+api/leads: 200
+web/app: 200
+metrics: 200
+SMOKE TEST PASSED
+release 85ac036 deployed and smoke-tested
+```
+
+Проверка кода перед релизом на VM: `pytest` — 150 passed (см. `docs/evidence/acceptance-run.md`).
+
+### AutoSSH и TLS — только шаблоны
+
+`infrastructure/client/leadguard-tunnel.service.example` — клиентский systemd/autossh-юнит для удержания туннеля (сайт `18080`, Prometheus `19090`). `infrastructure/nginx/leadguard-tls.conf.example` — серверный TLS-блок с редиректом и HSTS. Оба файла **не применялись и не проверялись**: нужны рабочая станция пользователя, домен, сертификат и расширение security group на 443. Пока они не применены, контур остаётся `APP_ENV=education` с доступом по SSH-туннелю.
 
 ## 11. Rollback
 
@@ -279,9 +334,10 @@ sudo APP_DIR=/opt/leadguard scripts/deploy.sh <git-ref> --yes
 ## 12. Ограничения
 
 - Одна VM — единая точка отказа; HA и SLA не заявляются.
-- Локальный PostgreSQL не имеет управляемых backup/HA; облачный restore drill и RPO/RTO не подтверждены.
+- Локальный PostgreSQL не имеет управляемых backup/HA; ежедневный backup автоматизирован, но лежит на той же VM. Off-site копия, WAL/PITR и управляемый отказ БД не настроены; RPO/RTO продового объёма не подтверждены.
 - Managed PostgreSQL и Object Storage выключены; их включение — платное действие и меняет контур.
 - `APP_ENV=education` из-за loopback-HTTP; production-режим с Secure-cookie и публичным TLS не развёрнут.
-- Реальная amoCRM не подключена; эмулятор в текущем контуре выключен.
+- Реальная amoCRM не подключена; эмулятор в текущем контуре выключен, поэтому сверка штатно пропускается с предупреждением, а не падает.
 - Cloud Function, DataLens, Monium, Lockbox не развёрнуты.
+- Prometheus и exporters слушают только loopback; Alertmanager и внешние уведомления отсутствуют.
 - Бюджетный алерт не останавливает ресурсы; контроль ручной.

@@ -4,14 +4,14 @@
 
 | Параметр | Значение |
 |---|---|
-| Целевой RPO | ≤ 1 ч (PostgreSQL) |
+| Целевой RPO | ≤ 1 ч (PostgreSQL) — цель; фактический RPO учебного контура равен интервалу дампа (24 ч) |
 | Целевой RTO | ≤ 4 ч |
-| Полная копия | ежедневно, `pg_dump --format=custom` |
-| WAL/непрерывное архивирование | для managed PostgreSQL — средствами облака; в учебном контуре не подтверждено |
-| Хранение | защищённое хранилище вне VM; минимум 7 дней для учебного, больше — по требованию |
-| Шифрование | шифрование хранилища и TLS при передаче; ключи вне дампа |
+| Полная копия | ежедневно, `pg_dump --format=custom`; на VM — таймер `leadguard-backup.timer` |
+| WAL/непрерывное архивирование | не настроено: локальный PostgreSQL без WAL-архивации; для managed — средствами облака |
+| Хранение | `/var/backups/leadguard` на той же VM, root-only, 14 дней; off-site копия **не настроена** |
+| Шифрование | дампы не шифруются отдельно; ключи/секреты в дамп не входят; шифрование хранилища не заявляется |
 | Проверка | restore drill после изменения схемы и не реже 1 раза в месяц |
-| Доступ | только DevOps/DBA, аудит доступа |
+| Доступ | только root на VM; аудит доступа — журнал systemd |
 
 Копии не содержат секретов приложения/CRM, но могут содержать синтетические персональные поля. В учебном контуре реальные данные запрещены.
 
@@ -34,6 +34,27 @@ sha256sum "/secure/backups/leadguard-$stamp.dump" | tee "/secure/backups/leadgua
 ```
 
 Для managed PostgreSQL использовать также встроенные backup-политики и PITR, если они согласованы и оплачены. Наличие кнопки в консоли не доказывает восстановимость: нужен drill.
+
+### Автоматический backup на VM (установлен 2026-12-01)
+
+```bash
+# один раз, root
+sudo install -m 0755 infrastructure/backup/leadguard-backup.sh /usr/local/sbin/leadguard-backup.sh
+sudo install -m 0644 infrastructure/systemd/leadguard-backup.{service,timer} /etc/systemd/system/
+sudo install -m 0644 infrastructure/systemd/leadguard-backup.tmpfiles.conf /etc/tmpfiles.d/leadguard-backup.conf
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/leadguard-backup.conf
+sudo systemctl daemon-reload && sudo systemctl enable --now leadguard-backup.timer
+```
+
+- Расписание: `03:30 UTC`, `Persistent=true`, `RandomizedDelaySec=600`; retention `BACKUP_RETENTION_DAYS=14`.
+- DSN: `/root/leadguard-migrate.dsn` (0600). Скрипт переводит SQLAlchemy-схему `postgresql+psycopg://` в `postgresql://`, проверяет формат и удаляет частичный дамп при любой ошибке.
+- Целостность: `pg_restore --list` до записи `.sha256`; битый архив не считается успешным.
+- Каталог `/var/backups/leadguard` — `0700 root:root`; пользователь приложения не может перезаписать или удалить копии.
+- Проверка: `systemctl list-timers leadguard-backup.timer`, затем `journalctl -u leadguard-backup -n 20`.
+
+Первый прогон: dump 549 995 B, SHA-256 `a666d4bb5fa1e67e299b3ef1d24235cda8cc2695cae1bf69f03172b7f22fabe7`. Артефакт восстановлен во временную БД и сверен с источником: 1000 заявок совпали, `BACKUP_ARTIFACT_VERIFIED`.
+
+**Ограничение:** копия лежит на той же VM и том же диске, что и БД. Она защищает от ошибочного `DELETE`, неудачной миграции и порчи данных приложением, но не от потери диска/VM. Off-site копия (Object Storage) требует платного ресурса и решения владельца — `BLOCKED`.
 
 ## 4. Проверка восстановлением
 
@@ -75,17 +96,17 @@ restored counts: (совпадают)
 RESTORE VERIFIED: critical row counts match
 ```
 
-**Статус:** локальный drill PASS и restore drill на облачной VM PASS (1000 leads, counts + SHA-256, RTO 1 с на 532 KB синтетики). На VM используется локальный PostgreSQL; managed PostgreSQL не создавался. RPO продового объёма и управляемый отказ — **NOT RUN/BLOCKED**.
+**Статус:** локальный drill PASS и restore drill на облачной VM PASS (1000 leads, counts + SHA-256, RTO 1 с на 532 KB синтетики). Дополнительно проверен артефакт автоматического backup: 1000 заявок совпали, `BACKUP_ARTIFACT_VERIFIED`. На VM используется локальный PostgreSQL; managed PostgreSQL не создавался. Отказ локального PostgreSQL проверен учением (readiness 503, алерт `firing`); управляемый отказ managed-кластера, RPO near-zero и off-site копия — **BLOCKED**.
 
 Во время прогона найден и исправлен дефект: скрипт обращался к таблице `audit_log` вместо фактической `audit_logs`. После исправления проверка проходит.
 
 ## 5. Хранение и ротация
 
-- Каждый день — новая копия, минимум 7 дней.
+- Каждый день — новая копия; на VM retention 14 дней.
 - Отдельно хранить копию перед миграцией/релизом.
 - Старые копии удалять по политике, не оставлять в publicly readable bucket.
 - Проверять контрольную сумму перед восстановлением.
-- Не хранить дампы на той же VM, что и БД, если это единственная копия.
+- Не хранить дампы на той же VM, что и БД, если это единственная копия. **В текущем учебном контуре это единственная копия** — осознанное ограничение бюджета; off-site копия не настроена.
 
 ## 6. Восстановление
 

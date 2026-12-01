@@ -25,7 +25,7 @@ flowchart TB
     SRC[Source generator / сайт клиента]
   end
   subgraph "Ubuntu 24.04 VM (Yandex Cloud, развёрнута)"
-    NG[Nginx :80/443 loopback]
+    NG[Nginx :80 loopback]
     API[FastAPI API :8000]
     PUB[Outbox publisher]
     WRK[Delivery worker]
@@ -34,10 +34,10 @@ flowchart TB
     SRCGEN[Source simulator :8200 — education/testing only]
     FN[Cloud Functions / triggers — PLANNED]
   end
-  PG[(PostgreSQL)]
+  PG[(PostgreSQL :5432 loopback)]
   MQ[[Message Queue — abstraction, local PG adapter]]
   S3[(Object Storage — local/S3 adapter)]
-  MON[Monium / metrics]
+  MON[Prometheus /metrics loopback]
   BR --> NG --> API
   SRC -->|HMAC| NG
   API --> PG
@@ -59,7 +59,7 @@ flowchart TB
   PG --> VIEWS[BI views] --> DL[DataLens]
 ```
 
-**Процессы systemd из одной кодовой базы:** `leadguard-api`, `leadguard-publisher`, `leadguard-worker`, `leadguard-scheduler`, `leadguard-crm-emulator` (education/testing), `leadguard-source-simulator` (education/testing).
+**Процессы systemd из одной кодовой базы:** `leadguard-api`, `leadguard-publisher`, `leadguard-delivery`, `leadguard-reconcile`, `leadguard-checks`. CRM-эмулятор и симулятор источника запускаются вручную только в education/testing и не являются production-юнитами.
 
 ## 3. C4 — компоненты backend (Level 3)
 

@@ -29,6 +29,8 @@
 | Public IP | `84.201.175.109` | динамический, только для SSH/AutoSSH |
 | PostgreSQL | локально на VM | 16.15, `127.0.0.1:5432` |
 | Nginx | локально на VM | `127.0.0.1:80` |
+| Мониторинг | локально на VM | Prometheus/node/blackbox на loopback; без отдельных платных ресурсов |
+| Backup | локальный диск VM | `/var/backups/leadguard`, 14 дней; Object Storage не создавался |
 
 Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, Monium и DataLens **не создавались**. Публичных портов 80/443/5432/8000 нет: сайт доступен только через SSH-туннель.
 
@@ -63,7 +65,7 @@ Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, Monium и DataLens 
 Настроено:
 
 - бюджет `LeadGuard monthly limit 3999 RUB`, ID `dn2t01neai8evao3rvde`;
-- billing account `dn2cwej4nar2ejuuirsb` (`account-rigel-1469`);
+- billing account и платёжные данные в Git не публикуются;
 - условие: расходы со скидкой превышают **3 999 ₽**;
 - пороги **80%** и **100%**, период месячный, до 12.2027;
 - статус `Active`.
