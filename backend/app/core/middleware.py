@@ -74,6 +74,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "base-uri 'self'; form-action 'self'",
         )
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+        response.headers.setdefault("Cross-Origin-Embedder-Policy", "require-corp")
         # Authenticated HTML must not be stored by shared caches or the browser
         # back/forward cache. Static assets keep their own cache policy.
         if response.headers.get("content-type", "").startswith("text/html"):
