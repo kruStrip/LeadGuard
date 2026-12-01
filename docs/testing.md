@@ -160,6 +160,14 @@ scripts/backup_check.sh
 
 CI не запускает `terraform validate` (только fmt) и не создаёт облачных ресурсов. Локально `validate` проходил (Terraform 1.9.8). CI не содержит реальных секретов.
 
+Фактический прогон на GitHub: run `46718216883` (commit `d2e4f7e`) — `quality`, `terraform-format` и `docs` успешны.
+
+### 8.1. CD
+
+`.github/workflows/deploy.yml` запускается вручную или по тегу `v*` на self-hosted runner внутри VM. Runner работает под `ghrunner`, которому разрешён только root-owned `/usr/local/sbin/leadguard-deploy.sh`; SSH для GitHub не открывается. Деплой: fetch → `pip install -e .` → Alembic → restart `leadguard-*` → `smoke_test.py`.
+
+Фактический прогон: run `46718263340`, release `d2e4f7e`, smoke `health/live`, `health/ready`, `login`, `api/leads`, `web/app`, `metrics` — все 200, `SMOKE TEST PASSED`. Подробности и ограничения — `docs/ci-cd.md` и `docs/evidence/ci-cd.md`.
+
 ## 9. Как добавить тест
 
 1. Выбрать уровень: unit (без БД), integration (PostgreSQL), security, contract, e2e.

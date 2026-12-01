@@ -236,11 +236,11 @@ deploy.sh master                  → release 939603e deployed and smoke-tested
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup, мониторинг, Telegram-алерты и аварийные учения выполнены. Осталось: managed PostgreSQL/WAL/off-site backup, AutoSSH, публичный TLS и внешний наблюдатель за полным отказом VM. Публичный TLS/AutoSSH и production-режим (`APP_ENV=production`) не заявляются.
+1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Осталось: managed PostgreSQL/WAL, AutoSSH, публичный TLS (ждёт A-записи домена) и внешний наблюдатель за полным отказом VM. Production-режим (`APP_ENV=production`) включается после TLS.
 2. **amoCRM** — подключена внешней интеграцией и проверена: токен, `check_connection`, доставка и сверка сделки `16828203`. Дубликат интеграции удалён, тестовая сделка оставлена как доказательство; вебхуки и полный API не покрыты.
 3. **N02** — PASS локально и на VM (p95 157.3 / 180.8 мс, 200/200 ok).
-4. **N03/F10** — PASS: restore drill и автоматический backup проверены; отказ API/БД обнаружен ≤3 мин, readiness 503 через ~100 мс, RTO 1 с на 532 KB. Managed RPO near-zero и off-site копия — BLOCKED; AutoSSH — шаблон без применения.
+4. **N03/F10** — PASS: restore drill, автоматический backup и восстановление из off-site копии проверены (`OFFSITE_RESTORE_VERIFIED`); отказ API/БД обнаружен ≤3 мин, readiness 503 через ~100 мс, RTO 1 с на 532 KB. Managed RPO near-zero не подтверждён (managed не оплачивается); AutoSSH — шаблон без применения.
 5. **N05** — бюджет согласован, алерт активен, расходы сняты; далее контролировать остаток гранта (до 20.01.2027) и потребление.
 6. **Git** — история оформлена английскими коммитами; далее поддерживать атомарные коммиты и не добавлять секреты/`var/`.
-7. **GitHub Actions** — workflow не запускался на GitHub; проверен только локальный эквивалент.
+7. **GitHub Actions** — репозиторий опубликован, CI зелёный (run 46718216883), CD на self-hosted runner выполнил деплой `d2e4f7e` (run 46718263340); подробности — `docs/evidence/ci-cd.md`.
 8. **Мониторинг** — Prometheus видит firing-алерты; Telegram-канал доставляет firing/recovery, но Alertmanager отсутствует и полный отказ VM снаружи не наблюдается; локальный UI/API остаётся основным пультом.

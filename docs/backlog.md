@@ -24,7 +24,7 @@
 | LG-B-04 | Auth: Argon2id, сессии, CSRF, rate limit логина | F06 | DONE | `test_auth_csrf.py` (7) |
 | LG-B-05 | RBAC и tenant isolation | F06 | DONE | `permissions.py`, `test_tenant.py` (7) |
 | LG-B-06 | Seed 3 компании/5 источников/1000 заявок | F01 | DONE | `app/seed.py`, `var/seed-summary.json` |
-| LG-B-07 | CI: ruff, mypy, pytest | все | DONE (локально) | `.github/workflows/ci.yml`; GitHub Actions не запускался |
+| LG-B-07 | CI: ruff, mypy, pytest | все | DONE | `.github/workflows/ci.yml`; GitHub Actions run 46718216883 — success |
 | LG-B-08 | Тесты фундамента | F01, F06 | DONE | 189 passed (VM, `25cd41f`) |
 
 ## Инкремент C — вертикальный срез (этапы 3–4)
