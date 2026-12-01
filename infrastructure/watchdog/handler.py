@@ -55,8 +55,19 @@ def check_health(url: str) -> tuple[bool, str]:
             body = response.read(8192)
     except urllib.error.HTTPError as exc:
         return False, f"HTTP {exc.code} от {url}"
+    except urllib.error.URLError as exc:
+        reason = exc.reason
+        if isinstance(reason, socket.gaierror):
+            return False, f"не удалось разрешить имя хоста ({reason})"
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            return False, "истекло время ожидания соединения"
+        if isinstance(reason, ssl.SSLError):
+            return False, f"ошибка TLS при подключении ({reason})"
+        if isinstance(reason, ConnectionError):
+            return False, f"не удалось установить соединение ({reason})"
+        return False, f"ошибка сети: {reason}"
     except Exception as exc:
-        return False, f"{type(exc).__name__}: {exc}"
+        return False, f"непредвиденная ошибка {type(exc).__name__}: {exc}"
 
     if status != 200:
         return False, f"HTTP {status} от {url}"
