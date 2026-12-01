@@ -1,0 +1,20 @@
+[Unit]
+Description=Upload completed LeadGuard WAL segments to Object Storage
+Documentation=file:///opt/leadguard/docs/backup-restore.md
+After=network-online.target leadguard-wal-receive.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+Environment=WAL_DIR=/var/lib/leadguard/wal
+Environment=WAL_S3_BUCKET=leadguard-offsite-b1g1dkpiqk5a1e82n84t
+Environment=WAL_S3_PREFIX=wal
+Environment=WAL_S3_RETENTION_DAYS=14
+ExecStart=/usr/local/sbin/leadguard-wal-upload.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+StandardOutput=journal
+StandardError=journal

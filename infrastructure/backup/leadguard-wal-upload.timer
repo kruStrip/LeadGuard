@@ -1,0 +1,11 @@
+[Unit]
+Description=Upload completed LeadGuard WAL segments every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=10s
+Persistent=true
+Unit=leadguard-wal-upload.service
+
+[Install]
+WantedBy=timers.target

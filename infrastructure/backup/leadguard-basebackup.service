@@ -1,0 +1,22 @@
+[Unit]
+Description=Daily LeadGuard physical base backup for PITR
+Documentation=file:///opt/leadguard/docs/backup-restore.md
+After=postgresql.service leadguard-wal-receive.service
+Requires=postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+Environment=BASE_DIR=/var/backups/postgres-base
+Environment=BASE_LOCAL_RETENTION_DAYS=3
+Environment=BASE_S3_BUCKET=leadguard-offsite-b1g1dkpiqk5a1e82n84t
+Environment=BASE_S3_PREFIX=base
+Environment=BASE_S3_RETENTION_DAYS=14
+ExecStart=/usr/local/sbin/leadguard-basebackup.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+StandardOutput=journal
+StandardError=journal

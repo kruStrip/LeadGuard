@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily LeadGuard physical base backup for PITR
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+Unit=leadguard-basebackup.service
+
+[Install]
+WantedBy=timers.target

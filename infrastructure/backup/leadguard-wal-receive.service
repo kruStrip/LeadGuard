@@ -1,0 +1,32 @@
+[Unit]
+Description=LeadGuard continuous WAL receiver (pg_receivewal)
+Documentation=file:///opt/leadguard/docs/backup-restore.md
+After=postgresql.service
+Requires=postgresql.service
+PartOf=postgresql.service
+
+[Service]
+Type=simple
+User=postgres
+Group=postgres
+# Stream every WAL segment into a local spool. leadguard-wal-upload.timer moves
+# completed segments to Object Storage; *.partial files are never uploaded.
+ExecStart=/usr/lib/postgresql/16/bin/pg_receivewal \
+    --directory=/var/lib/leadguard/wal \
+    --slot=leadguard_wal \
+    --verbose
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/leadguard/wal
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

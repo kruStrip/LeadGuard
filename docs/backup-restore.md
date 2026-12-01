@@ -4,11 +4,11 @@
 
 | Параметр | Значение |
 |---|---|
-| Целевой RPO | ≤ 1 ч (PostgreSQL) — цель; фактический RPO учебного контура равен интервалу дампа (24 ч) |
+| Целевой RPO | ≤ 1 ч (PostgreSQL); фактический RPO учебного контура ≈ 1 мин (интервал выгрузки WAL) |
 | Целевой RTO | ≤ 4 ч |
-| Полная копия | ежедневно, `pg_dump --format=custom`; на VM — таймер `leadguard-backup.timer` |
-| WAL/непрерывное архивирование | не настроено: локальный PostgreSQL без WAL-архивации; для managed — средствами облака |
-| Хранение | `/var/backups/leadguard` на той же VM, root-only, 14 дней; **off-site копия** в Object Storage, 30 дней |
+| Полная копия | ежедневно, `pg_dump --format=custom` (`leadguard-backup.timer`) **и** физический `pg_basebackup` (`leadguard-basebackup.timer`, 03:00 UTC) |
+| WAL/непрерывное архивирование | **настроено 2026-12-01**: `pg_receivewal` → `/var/lib/leadguard/wal`, выгрузка в Object Storage раз в минуту; PITR проверен |
+| Хранение | логический дамп — `/var/backups/leadguard` 14 дней + off-site 30 дней; base backup — `/var/backups/postgres-base` 3 дня + off-site `base/` 14 дней; WAL off-site `wal/` 14 дней |
 | Шифрование | дампы не шифруются отдельно; ключи/секреты в дамп не входят; шифрование хранилища не заявляется |
 | Проверка | restore drill после изменения схемы и не реже 1 раза в месяц |
 | Доступ | только root на VM; аудит доступа — журнал systemd |
@@ -64,6 +64,61 @@ sudo systemctl daemon-reload && sudo systemctl enable --now leadguard-backup.tim
 
 **Остаточное ограничение:** off-site копия лежит в том же облаке и том же платёжном аккаунте, что и ВМ. Это защищает от потери диска/ВМ, но не от потери аккаунта; второй регион/провайдер не настраивался (бюджет). Шифрование на клиенте не выполняется: дампы не содержат секретов, но могут содержать синтетические персональные данные.
 
+### WAL-архивирование и PITR (настроено 2026-12-01)
+
+Логический дамп даёт RPO ≈ 24 ч. Чтобы снизить его до ≈ 1 минуты, добавлено
+непрерывное архивирование WAL поверх локального PostgreSQL:
+
+| Юнит | Что делает | Расписание |
+|---|---|---|
+| `leadguard-wal-receive.service` | `pg_receivewal` стримит WAL в `/var/lib/leadguard/wal` | постоянно |
+| `leadguard-wal-upload.timer` | выгрузка завершённых сегментов в `wal/`, проверка размера, очистка | каждую минуту |
+| `leadguard-basebackup.timer` | `pg_basebackup` tar+gzip + off-site в `base/` | ежедневно 03:00 UTC |
+
+- Репликационный слот `leadguard_wal`; `wal_level=replica`; защита диска —
+  `max_slot_wal_keep_size='2GB'` (`ALTER SYSTEM`).
+- Выгружаются только завершённые сегменты (`*.partial` остаётся в спуле).
+- Off-site — тот же приватный bucket и тот же механизм ключей из Lockbox, что и
+  у логического дампа; новых платных ресурсов нет.
+- Установка (root, один раз):
+
+```bash
+# спул WAL: родитель остаётся leadguard:leadguard 0755, сам каталог — postgres 0700
+sudo install -d -m 0755 -o leadguard -g leadguard /var/lib/leadguard
+sudo install -d -m 0700 -o postgres -g postgres /var/lib/leadguard/wal
+sudo install -d -m 0700 -o postgres -g postgres /var/backups/postgres-base
+
+# физический слот (создаётся один раз; повторный вызов вернёт ошибку «already exists»)
+sudo -u postgres psql -c "select pg_create_physical_replication_slot('leadguard_wal');"
+# защита диска от роста слота
+sudo -u postgres psql -c "alter system set max_slot_wal_keep_size = '2GB';"
+sudo -u postgres psql -c "select pg_reload_conf();"
+
+sudo install -m 0755 infrastructure/backup/leadguard-wal-upload.sh /usr/local/sbin/
+sudo install -m 0755 infrastructure/backup/leadguard-basebackup.sh /usr/local/sbin/
+sudo install -m 0755 infrastructure/backup/leadguard-pitr-rehearsal.sh /usr/local/sbin/
+sudo install -m 0644 infrastructure/backup/leadguard-wal-receive.service \
+  infrastructure/backup/leadguard-wal-upload.{service,timer} \
+  infrastructure/backup/leadguard-basebackup.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now leadguard-wal-receive.service \
+  leadguard-wal-upload.timer leadguard-basebackup.timer
+```
+
+- Проверка: `systemctl is-active leadguard-wal-receive.service`, `systemctl list-timers
+  leadguard-wal-upload.timer leadguard-basebackup.timer`, `sudo -u postgres psql -Atc
+  "select slot_name,active,pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)) from pg_replication_slots;"`.
+- **Проверка PITR:** `sudo /usr/local/sbin/leadguard-pitr-rehearsal.sh '<time>' '<sql>'`
+  разворачивает off-site base + WAL в throwaway-кластер на порту `55432` и
+  проверяет данные на заданный момент. Факт: восстановление до маркера → `0`,
+  после → `1`, данные позже цели отсутствуют. Подробности —
+  [`docs/evidence/pitr.md`](evidence/pitr.md).
+
+**Ограничение WAL-схемы:** `pg_receivewal` (а не `archive_command`) копит WAL в
+слоте; при длительной недоступности ВМ слот удерживает до 2 ГБ, затем PostgreSQL
+освобождает место (часть WAL может быть потеряна — осознанный компромисс
+бюджета).
+
 ## 4. Проверка восстановлением
 
 Скрипт `scripts/backup_check.sh`:
@@ -104,7 +159,7 @@ restored counts: (совпадают)
 RESTORE VERIFIED: critical row counts match
 ```
 
-**Статус:** локальный drill PASS и restore drill на облачной VM PASS (1000 leads, counts + SHA-256, RTO 1 с на 532 KB синтетики). Дополнительно проверен артефакт автоматического backup: 1000 заявок совпали, `BACKUP_ARTIFACT_VERIFIED`. Off-site артефакт из Object Storage также скачан, проверен по SHA-256 и восстановлен во временную БД: `OFFSITE_RESTORE_VERIFIED`. На VM используется локальный PostgreSQL; managed PostgreSQL не создавался. Отказ локального PostgreSQL проверен учением (readiness 503, алерт `firing`); управляемый отказ managed-кластера и RPO near-zero — **BLOCKED** (managed не оплачивается).
+**Статус:** локальный drill PASS и restore drill на облачной VM PASS (1000 leads, counts + SHA-256, RTO 1 с на 532 KB синтетики). Дополнительно проверен артефакт автоматического backup: 1000 заявок совпали, `BACKUP_ARTIFACT_VERIFIED`. Off-site артефакт из Object Storage также скачан, проверен по SHA-256 и восстановлен во временную БД: `OFFSITE_RESTORE_VERIFIED`. На VM используется локальный PostgreSQL; managed PostgreSQL не создавался. Отказ локального PostgreSQL проверен учением (readiness 503, алерт `firing`); управляемый отказ managed-кластера — **BLOCKED** (managed не оплачивается). **PITR выполнен 2026-12-01:** восстановление из off-site base + WAL до заданного момента проверено (до маркера `0`, после `1`), RPO ≈ 1 мин — `PITR_VERIFIED`, подробности в [`docs/evidence/pitr.md`](evidence/pitr.md).
 
 Во время прогона найден и исправлен дефект: скрипт обращался к таблице `audit_log` вместо фактической `audit_logs`. После исправления проверка проходит.
 
@@ -115,6 +170,7 @@ RESTORE VERIFIED: critical row counts match
 - Старые копии удалять по политике, не оставлять в publicly readable bucket.
 - Проверять контрольную сумму перед восстановлением.
 - Off-site копия хранится 30 дней; bucket приватный, versioning включён, лимит 1 GiB; статические ключи S3 выдаются из Lockbox только на время прогона.
+- Base backup: локально 3 дня, off-site `base/` 14 дней; WAL off-site `wal/` 14 дней. Итоговый объём в free tier (1 ГБ): ≈ 128 МиБ WAL + ≈ 5,5 МиБ base при суточном base backup.
 
 ## 6. Восстановление
 
