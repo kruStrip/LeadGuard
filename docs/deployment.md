@@ -25,10 +25,10 @@ Yandex Cloud VPC 10.42.0.0/16
 
 - Публичный IP `84.201.175.109` нужен для SSH, туннеля и демонстрационного веб-домена.
 - Security group `leadguard-app` разрешает ingress 22 с доверенного CIDR, 6432 из app-подсети и **80/443 с `0.0.0.0/0`** для публичного демо-домена. 5432, 8000, 9090, 9100 и 9115 наружу не открыты. Публичный веб — осознанное отклонение от N01 (`docs/acceptance.md`).
-- Мониторинг слушает только loopback: `9090` (Prometheus), `9100` (node_exporter), `9115` (blackbox_exporter). Alertmanager не устанавливался; `leadguard-alerts.service` опрашивает Prometheus API и отправляет firing/recovery в Telegram. Срабатывания также видны в локальном UI/API. При полном отказе VM уведомление не уйдёт — внешнего наблюдателя нет.
-- Ежедневный backup — локально (`/var/backups/leadguard`, root-only, 14 дней) плюс off-site копия в приватный bucket Object Storage (`leadguard-offsite-…`, versioning, 30 дней). Ключи S3 выдаёт Lockbox на время прогона. Восстановление из off-site копии проверено.
-- Egress ограничен 443/TCP, 53/UDP, 123/UDP. Поэтому apt на VM переведён на HTTPS-зеркала — это не ослабление, а следствие политики.
-- Managed PostgreSQL, Cloud Function, Monium и DataLens не создавались; Object Storage и Lockbox созданы вне Terraform для off-site backup.
+- Мониторинг слушает только loopback: `9090` (Prometheus), `9100` (node_exporter), `9115` (blackbox_exporter). Alertmanager не устанавливался; `leadguard-alerts.service` опрашивает Prometheus API и отправляет firing/recovery в Telegram. Срабатывания также видны в локальном UI/API. Полный отказ VM дополнительно наблюдает внешняя Cloud Function `leadguard-watchdog` с таймером 5 минут (`docs/evidence/external-watchdog.md`).
+- Ежедневный backup — локально (`/var/backups/leadguard`, root-only, 14 дней) плюс off-site копия в приватный bucket Object Storage (`leadguard-offsite-…`, versioning, 30 дней). Ключи S3 выдаёт Lockbox в tmpfs `/run/leadguard/runtime.env`. Восстановление из off-site копии проверено; `pg_receivewal` + ежедневный `pg_basebackup` дают PITR с RPO ≈ 1 мин (`docs/evidence/pitr.md`).
+- Egress ограничен 443/TCP, 53/UDP, 123/UDP и TCP 9443 только к OAuth-хосту GigaChat (`185.157.96.243/32`). Поэтому apt на VM переведён на HTTPS-зеркала — это не ослабление, а следствие политики.
+- Managed PostgreSQL и Monium не создавались. Object Storage, Lockbox и Cloud Function созданы; документы хранятся в приватном S3-бакете, DataLens подключён по CSV.
 
 ## 2. Предварительные условия
 
@@ -194,7 +194,7 @@ systemctl is-active leadguard-api leadguard-publisher leadguard-delivery \
 journalctl -u leadguard-api -n 100 --no-pager
 ```
 
-Все шесть юнитов `active`; ошибок конфигурации/подключения к БД в журнале нет. `leadguard-alerts` требует `/etc/leadguard/alerting.env` (см. ниже), иначе не стартует.
+Все семь постоянно работающих юнитов `active`; `leadguard-secrets.service` — успешно завершившийся oneshot, который обновляет `/run/leadguard/runtime.env`. Ошибок конфигурации/подключения к БД в журнале нет. `leadguard-alerts` требует `/etc/leadguard/alerting.env` (см. ниже), иначе не стартует.
 
 Ежедневный backup ставится отдельно (root, `oneshot`):
 
@@ -353,8 +353,8 @@ sudo APP_DIR=/opt/leadguard SMOKE_PASSWORD='<demo-admin-password>' \
 3. делает `git fetch --tags --prune origin`; имя ветки резолвится в свежий `origin/<branch>`, а не в устаревший локальный ref;
 4. переходит в detached HEAD на целевой commit;
 5. переустанавливает пакет в venv;
-6. загружает `/etc/leadguard/leadguard.env` и `/root/leadguard-migrate.dsn`, применяет миграции ролью `leadguard_migrate`;
-7. перезапускает шесть сервисов (если `leadguard-alerts` установлен), проверяет `is-active`, печатает журнал при падении;
+6. запускает `leadguard-secrets.service`, загружает `/etc/leadguard/leadguard.env`, `/run/leadguard/runtime.env` и `/root/leadguard-migrate.dsn`, применяет миграции ролью `leadguard_migrate`;
+7. перезапускает сервисы (`leadguard-api/-publisher/-delivery/-reconcile/-checks/-alerts`), проверяет `is-active`, печатает журнал при падении;
 8. запускает smoke test (с `METRICS_TOKEN`, если он есть в env) по `SMOKE_BASE_URL`; по умолчанию это `http://127.0.0.1:8000`, но в production нужен `https://<домен>`, иначе `Secure`-cookie не сохраняется и проверка ложно падает. `/metrics` при заданном `METRICS_TOKEN` проверяется отдельным запросом к `http://127.0.0.1:8000/metrics`, потому что публичный Nginx отдаёт для него `404`.
 
 Фактический прогон 2026-12-01 на ревизии `939603e`:
@@ -373,7 +373,9 @@ SMOKE TEST PASSED
 release 939603e deployed and smoke-tested
 ```
 
-Проверка кода перед релизом на VM: `pytest` — **189 passed** на ревизии с Telegram-нотификатором (см. `docs/evidence/acceptance-run.md`); исторический прогон на `9e80688` — 174 passed.
+Проверка кода перед релизом на VM: `pytest` — **215 passed** локально на `0bbeb4f`; на VM последний полный прогон — 189 passed на `25cd41f`; исторический прогон на `9e80688` — 174 passed.
+
+Релиз `0bbeb4f` (runtime-секреты перед миграцией и воркерами) развёрнут self-hosted runner'ом 2026-12-01: CI run `46746808008` — success, Deploy run `46747092182` — `release 0bbeb4f deployed and smoke-tested`. Документы переведены на S3, ключи приходят из Lockbox в `/run/leadguard/runtime.env`.
 
 Релиз `21c795e` с amoCRM-адаптером развёрнут тем же `scripts/deploy.sh master --yes` 2026-12-01: миграции применились, smoke-тест — все 200, `SMOKE TEST PASSED`. На ревизии `21c795e` — 174 passed, из них 24 контрактных теста адаптера; на VM выполнены smoke и проверка `check_connection` к реальному аккаунту (HTTP 200). Токен передан только в `/etc/leadguard/leadguard.env`, вне Git и логов.
 
@@ -392,11 +394,11 @@ release 939603e deployed and smoke-tested
 ## 12. Ограничения
 
 - Одна VM — единая точка отказа; HA и SLA не заявляются.
-- Локальный PostgreSQL не имеет управляемых backup/HA; ежедневный backup автоматизирован. Off-site копия в Object Storage настроена и проверена восстановлением, но WAL/PITR нет и RPO ≈ 24 ч; управляемый отказ БД не проверялся.
-- Managed PostgreSQL не создавался; его включение — платное действие и меняет контур. Object Storage используется только для off-site backup.
+- Локальный PostgreSQL не имеет управляемых backup/HA; ежедневный backup автоматизирован. Off-site копия в Object Storage настроена и проверена восстановлением; `pg_receivewal` + ежедневный `pg_basebackup` дают PITR (RPO ≈ 1 мин, `PITR_VERIFIED`); управляемый отказ managed-БД не проверялся.
+- Managed PostgreSQL не создавался; его включение — платное действие и меняет контур. Object Storage используется для off-site backup, WAL/base и документов.
 - `APP_ENV=production` с Secure-cookie и публичным TLS включён 2026-12-01; сертификат Let's Encrypt действует до 2027-03-01 и продлевается автоматически. Публичный веб — осознанное отклонение от N01.
 - Реальная amoCRM подключена как внешняя интеграция (долгоживущий токен, scope «Доступ к данным аккаунта»). Токен хранится только в `/etc/leadguard/leadguard.env` (`0640 root:leadguard`). Проверена доставка синтетической заявки в воронку `11555110` (сделка `16828203`, `accepted:verified`); см. `docs/evidence/acceptance-run.md` §10.
 - В amo-market остаётся одна запись `LeadGuard` — рабочая интеграция ID `77f42f2c-8ae0-4f30-ab31-0bbef3714af7`. Дубликат `19692b11-4435-45ad-8241-01d80a1080dd` удалён вручную через «Редактировать → Удалить интеграцию»; после удаления `check_connection` рабочей интеграции снова вернул HTTP 200. Эмулятор в текущем контуре выключен; интеграции seed-компаний остаются `emulator` и штатно пропускаются сверкой.
-- Cloud Function, DataLens и Monium не развёрнуты; Lockbox используется только для ключей off-site backup.
+- Cloud Function watchdog и DataLens развёрнуты; Monium не подключался. Lockbox хранит ключи off-site backup, документов и Telegram watchdog. Живой вызов GigaChat не выполнен: нужен ключ в Lockbox.
 - Prometheus и exporters слушают только loopback; Alertmanager отсутствует, но Telegram-нотификатор доставляет firing/recovery, пока живы VM и сеть. Полный отказ VM снаружи не наблюдается.
 - Бюджетный алерт не останавливает ресурсы; контроль ручной.

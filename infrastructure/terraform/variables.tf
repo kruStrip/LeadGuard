@@ -44,6 +44,12 @@ variable "public_web_cidrs" {
   default     = ["0.0.0.0/0"]
 }
 
+variable "gigachat_oauth_cidr" {
+  description = "Sberbank GigaChat OAuth host (ngw.devices.sberbank.ru) CIDR. Port 9443 is not covered by the HTTPS egress rule."
+  type        = string
+  default     = "185.157.96.243/32"
+}
+
 variable "allowed_ssh_cidrs" {
   description = "Trusted administrator CIDRs. Never 0.0.0.0/0."
   type        = list(string)

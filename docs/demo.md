@@ -94,19 +94,20 @@ docker start leadguard-pg
 - Облачный стенд развёрнут 2026-12-01: одна VM с локальным PostgreSQL. Публичный веб — `https://leadguard.kotelnikova-ek.ru/app` (TLS, `APP_ENV=production`); API/PostgreSQL/metrics остаются на loopback. AutoSSH не применялся и для публичного веба не нужен.
 - Одна VM, без HA/SLA.
 - N02: локально p95 157 мс; на облачной VM — p95 181 мс, 200/200 ok.
-- Restore drill и ежедневный backup проверены на VM (counts + SHA-256, RTO 1 с на 532 KB); off-site копия в Object Storage проверена (`OFFSITE_RESTORE_VERIFIED`), managed PostgreSQL и RPO near-zero не подтверждены.
-- Мониторинг: Prometheus на loopback, отказ API/БД обнаружен алертом ≤3 мин; firing/recovery доставляются в Telegram, но при полном отказе VM уведомление не уйдёт — внешнего наблюдателя нет.
+- Restore drill и ежедневный backup проверены на VM (counts + SHA-256, RTO 1 с на 532 KB); off-site копия в Object Storage проверена (`OFFSITE_RESTORE_VERIFIED`), WAL/PITR — `PITR_VERIFIED` с RPO ≈ 1 мин; managed PostgreSQL и RPO near-zero на managed не подтверждены.
+- Документы — в приватном S3-бакете, ключи из Lockbox; DataLens — 4 датасета, 3 чарта и дашборд, CSV обновляется вручную.
+- Мониторинг: Prometheus на loopback, отказ API/БД обнаружен алертом ≤3 мин; firing/recovery доставляются в Telegram, а полный отказ VM дополнительно наблюдает внешний watchdog в Cloud Functions.
 
 ## 3. Что говорить нельзя
 
 - «100% доставка», «гарантия exactly-once», «полная защита от потерь».
 - «amoCRM покрыта полностью» — проверены только account/leads/notes и одна тестовая доставка; вебхуки, полный API и высокие нагрузки не тестировались.
 - «Закрытый контур без публичного веба» — публичный HTTPS-веб включён намеренно; закрытыми остаются API, PostgreSQL и metrics.
-- «Тесты прошли на managed-контуре» — pytest 189 (локально и на VM) прошёл на той же VM с локальным PostgreSQL, а не на managed/HA-стенде.
+- «Тесты прошли на managed-контуре» — pytest 215 локально и 189 на VM прошёл на локальном PostgreSQL, а не на managed/HA-стенде.
 - «Антивирус проверяет файлы» — только структурная проверка.
 - «Соответствует 152-ФЗ» — не заявляется.
-- «Backup защищает от потери VM» — локальная копия лежит на той же VM; off-site копия есть, но RPO ≈ 24 ч, а не near-zero.
-- «Алерт разбудит дежурного при любом отказе» — Telegram-канал есть, но Alertmanager нет, и полный отказ VM/сети снаружи не наблюдается.
+- «Backup защищает от потери VM» — локальная копия лежит на той же VM; off-site копия и PITR есть (RPO ≈ 1 мин), но второй регион/провайдер не настраивался.
+- «Алерт разбудит дежурного при любом отказе» — Telegram-канал есть, Alertmanager нет; полный отказ VM наблюдает внешний watchdog, но замены дежурному нет.
 
 ## 4. Резервный план
 

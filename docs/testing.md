@@ -42,20 +42,20 @@ pg_isready -h 127.0.0.1 -p 55432 -U leadguard
 .venv/bin/python -m pytest tests/unit
 ```
 
-## 4. Фактический прогон 2026-12-01
+## 4. Фактический прогон 2026-12-02
 
 ```text
 $ .venv/bin/ruff check backend simulators tests functions scripts
 All checks passed!
 
 $ .venv/bin/mypy backend
-Success: no issues found in 73 source files
+Success: no issues found in 74 source files
 
 $ .venv/bin/python -m pytest
-189 passed, 1 warning in 75.41s
+215 passed
 ```
 
-Актуальная ревизия с Telegram-нотификатором проверена локально (Python 3.14) и на облачной VM (Python 3.12.3, PostgreSQL 16.15) против временной БД `leadguard_test`:
+Исторический прогон с Telegram-нотификатором на ревизии `25cd41f` проверен локально (Python 3.14) и на облачной VM (Python 3.12.3, PostgreSQL 16.15) против временной БД `leadguard_test`:
 
 ```text
 $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
@@ -63,7 +63,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 189 passed, 1 warning in 103.13s (0:01:43)
 ```
 
-Ранее на `939603e` без amoCRM-контракта тот же набор проходил как 150 passed за 88.26 с; на `9e80688` с amoCRM — 174 passed.
+Ещё раньше на `939603e` без amoCRM-контракта тот же набор проходил как 150 passed за 88.26 с; на `9e80688` с amoCRM — 174 passed.
 
 Единственное предупреждение — deprecation от `starlette.testclient` про `httpx`; на результат не влияет.
 
@@ -128,7 +128,7 @@ scripts/backup_check.sh
 
 Фактический результат: dump SHA-256 `1bbbfb…8526`, контрольные count совпали (1000 leads, 1000 outbox, 894 attempts, 6 audit_logs, 9 checks, 3 companies, 1 document), `RESTORE VERIFIED`. Подробности — `docs/backup-restore.md`.
 
-Облачный restore drill выполнен на VM с локальным PostgreSQL: count и SHA-256 совпали, RTO 1 с на 532 KB, артефакт ежедневного backup также восстановлен (`BACKUP_ARTIFACT_VERIFIED`). Managed PostgreSQL, WAL/PITR и off-site копия — **BLOCKED**.
+Облачный restore drill выполнен на VM с локальным PostgreSQL: count и SHA-256 совпали, RTO 1 с на 532 KB, артефакт ежедневного backup также восстановлен (`BACKUP_ARTIFACT_VERIFIED`). Off-site копия, WAL/PITR и RPO ≈ 1 мин настроены и проверены (`OFFSITE_RESTORE_VERIFIED`, `PITR_VERIFIED`); managed PostgreSQL не оплачивается — **BLOCKED/NOT RUN**.
 
 ## 7. Что не покрыто / NOT RUN
 
@@ -137,11 +137,14 @@ scripts/backup_check.sh
 | N02 в облаке | PASS | VM loopback: p95 180.8 мс, 200/200 |
 | N03 обнаружение сбоя БД ≤10 мин | PASS (VM drill) | readiness 503, алерт firing ≤95 с |
 | RPO/RTO на managed PostgreSQL | BLOCKED | нет кластера/бэкапов; локальный RTO 1 с на 532 KB |
-| Off-site backup / WAL/PITR | PASS (off-site) / BLOCKED (WAL) | ежедневная копия в Object Storage, восстановление проверено; WAL/PITR не настроен |
+| Off-site backup / WAL/PITR | PASS | ежедневная off-site копия (`OFFSITE_RESTORE_VERIFIED`) + непрерывный WAL и base backup, PITR проверен (`PITR_VERIFIED`, RPO ≈ 1 мин) |
 | Публичный TLS/AutoSSH | PASS / BLOCKED | TLS выпущен и проверен `scripts/public_smoke.sh` 2026-12-01 (`docs/evidence/public-tls.md`); AutoSSH — только шаблон |
-| Внешняя доставка алертов | PASS (Telegram) | `leadguard-alerts` опрашивает Prometheus API; baseline и тестовое сообщение доставлены. Полный отказ VM снаружи не наблюдается |
+| Внешняя доставка алертов | PASS | `leadguard-alerts` (Telegram) + Cloud Function watchdog с таймером 5 мин наблюдает публичный `/health/ready` (`docs/evidence/external-watchdog.md`) |
 | Реальная amoCRM | PASS (real account) | external integration; delivery `16828203` — `accepted:verified`; см. evidence §10 |
-| DataLens/Monium | BLOCKED | нет доступа/ресурсов; Lockbox подключён для ключей backup |
+| S3-бэкенд документов | PASS | приватный бакет, ключи из Lockbox, сквозная загрузка/скачивание, анонимный доступ 403 (`docs/evidence/s3-documents.md`) |
+| DataLens | PASS (ручное обновление) | 4 датасета, 3 чарта, дашборд; плановое обновление невозможно — CSV перезагружается вручную (`docs/evidence/datalens-workbook.md`) |
+| Monium | BLOCKED | в матрице F/N отсутствует, доступа нет |
+| ZAP baseline | PASS | `FAIL-NEW: 0`, `WARN-NEW: 4` (информационные), `PASS: 64`; только публичная поверхность без аутентификации (`docs/evidence/zap-baseline.md`) |
 | Penetration test | NOT RUN | вне объёма |
 | Аудит зависимостей | NOT RUN | нет lock/audit-пайплайна |
 | Antivirus scanning | NOT IMPLEMENTED | структурная проверка не заменяет AV |

@@ -7,6 +7,8 @@
 **Секреты:** в отчёт не включены; тестовые значения синтетические.
 **Актуальность:** это исторический снимок прогона. Публичный TLS и production-режим были включены позже, 2026-12-01; актуальный протокол — `docs/evidence/public-tls.md`.
 
+**Обновление 2026-12-02:** после этого прогона добавлены off-site backup и PITR (`OFFSITE_RESTORE_VERIFIED`, `PITR_VERIFIED`), внешний watchdog, S3-документы, DataLens и ZAP baseline; локальный набор вырос до **215 passed** на ревизии `0bbeb4f`. Сводная актуальная картина — `docs/acceptance.md`, `docs/PROGRESS.md`; строки F07/F08/F09/N01/N03 ниже отражают момент прогона, а не текущий статус.
+
 ## 1. Качество кода
 
 ```text
@@ -154,11 +156,11 @@ mean_ms: 110.2
 | F04 | PASS (локально) | 12 unit-тестов диагностики |
 | F05 | PASS (локально + VM drill) | 8 recovery + 6 retry + 6 reconciliation; аварийные учения на VM |
 | F06 | PASS (локально) | 7 tenant + 7 auth/CSRF + E2E RBAC |
-| F07 | PASS (локально) | 9 documents, hash/quarantine/права |
-| F08 | PASS (локально), BLOCKED (Cloud Function) | checks 10; функция не развёрнута |
-| F09 | PASS (локально, deterministic), BLOCKED (DataLens) | agents 10 + analytics API; DataLens не подключён |
-| F10 | PASS (restore + auto backup), BLOCKED (AutoSSH) | restore drill, `BACKUP_ARTIFACT_VERIFIED`; AutoSSH — только шаблон |
-| N01 | PASS (облачный стенд) | VM `fhm2662lthborus1eida`, 6 сервисов `active`, smoke PASS; публичный TLS не заявлен |
+| F07 | PASS (локально), PASS (S3 в production) | 9 documents, hash/quarantine/права; сквозная загрузка/скачивание S3 (`docs/evidence/s3-documents.md`) |
+| F08 | PASS (локально + внешний watchdog) | checks 10; Cloud Function watchdog + таймер 5 мин; отдельная `database_external` не развёрнута |
+| F09 | PASS (BI/DataLens), PARTIAL (живой GigaChat) | agents 10 + analytics API; 4 датасета, 3 чарта, дашборд; CSV обновляется вручную |
+| F10 | PASS (restore + auto backup + PITR), BLOCKED (AutoSSH) | restore drill, `BACKUP_ARTIFACT_VERIFIED`, `PITR_VERIFIED`; AutoSSH — только шаблон |
+| N01 | PASS (документированное отклонение) | VM `fhm2662lthborus1eida`, 7 сервисов `active`, публичный TLS 80/443, API/БД/metrics — loopback |
 | N02 | PASS (локально и облако) | локально p95 157.3 мс; VM p95 180.8 мс, 200/200 ok |
 | N03 | PASS (drill) | readiness 503 через ~100 мс; алерты firing ≤95 с (DB) и ~3 мин (API); RTO 1 с на 532 KB |
 | N04 | PASS (локально) | security-тесты, синтетика, ревизия |
@@ -167,11 +169,11 @@ mean_ms: 110.2
 
 ## 8. Ограничения и следующий прогон
 
-1. Managed PostgreSQL, непрерывная архивация WAL и RPO near-zero не настроены; off-site backup отсутствует. Фактический RPO учебного контура — до 24 ч (ежедневный дамп), RTO измерен на 532 KB синтетики.
-2. Cloud Function не развёрнута: проверить `database_external` при остановленной VM нельзя.
+1. Managed PostgreSQL не оплачивается; на локальном PostgreSQL настроены off-site backup, непрерывная архивация WAL и PITR (`PITR_VERIFIED`, RPO ≈ 1 мин). RTO измерен на 532 KB синтетики.
+2. Cloud Function watchdog развёрнута и проверяет публичный `/health/ready`; отдельная функция `database_external` с прямым SQL к loopback не делалась.
 3. Реальная amoCRM подключена и проверена (§10); дубликат интеграции удалён 2026-12-01, тестовая сделка `16828203` оставлена по решению пользователя как доказательство.
-4. AutoSSH и публичный TLS не применены — есть только шаблоны `infrastructure/client/leadguard-tunnel.service.example` и `infrastructure/nginx/leadguard-tls.conf.example`; в production-режиме нужен `APP_COOKIE_SECURE=true` и TLS.
-5. Alertmanager не установлен. Telegram-канал настроен (`leadguard-alerts`, см. §11) и проверен фактической доставкой; при полном отказе VM/сети уведомление не уйдёт, внешнего наблюдателя нет.
+4. Публичный TLS и production-режим применены 2026-12-01 (`docs/evidence/public-tls.md`); AutoSSH остаётся проверенным шаблоном и для публичного веба не нужен.
+5. Alertmanager не установлен. Telegram-канал настроен (`leadguard-alerts`, см. §11) и проверен фактической доставкой; полный отказ VM наблюдается внешним watchdog в Cloud Functions (`docs/evidence/external-watchdog.md`).
 6. Контролировать остаток гранта (до 20.01.2027) и потребление.
 
 До выполнения этих пунктов соответствующие статусы остаются `BLOCKED`/`NOT RUN`; они не выдаются за PASS.

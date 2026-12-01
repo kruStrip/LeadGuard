@@ -120,7 +120,7 @@
 - Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
 - Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; Nginx публикует веб по HTTPS, API/БД/metrics остаются на loopback. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 189 passed локально и 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup в Object Storage, Lockbox для ключей backup и публичный TLS: `https://leadguard.kotelnikova-ek.ru`, сертификат Let's Encrypt до 2027-03-01, smoke PASS (`docs/evidence/public-tls.md`). Не развёрнуты: managed PostgreSQL, Cloud Function, DataLens/Monium; AutoSSH не заявляется, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет; публичный веб — осознанное отклонение от N01.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и семью постоянными systemd-сервисами плюс oneshot `leadguard-secrets`; Nginx публикует веб по HTTPS, API/БД/metrics остаются на loopback. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 215 passed локально (`0bbeb4f`), 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup и PITR в Object Storage, Lockbox, приватный S3 для документов, DataLens и внешний watchdog; публичный TLS: `https://leadguard.kotelnikova-ek.ru`, сертификат Let's Encrypt до 2027-03-01, smoke PASS (`docs/evidence/public-tls.md`). Не развёрнуты: managed PostgreSQL, Monium и автономная SQL-функция `database_external`; живой вызов GigaChat ждёт ключ в Lockbox; AutoSSH не заявляется; публичный веб — осознанное отклонение от N01.
 
 ---
 
@@ -129,9 +129,9 @@
 - Argon2id, серверные сессии, HttpOnly/SameSite, CSRF.
 - RBAC: 5 ролей, 24 разрешения; аудит чувствительных действий.
 - Tenant isolation: `company_id` из сессии, композитные FK, 404/403 на чужие объекты.
-- Секреты: env/Lockbox, не в Git/логах/фикстурах.
+- Секреты: env/Lockbox, не в Git/логах/фикстурах; runtime-ключи S3/GigaChat — tmpfs.
 - Синтетические данные; реальные запрещены в учебном контуре.
-- Документы: quarantine, hash, права; AV не заявляется.
+- Документы: quarantine, hash, права; production — приватный S3-бакет.
 - AI: read-only tools, tenant scope, prompt injection как данные.
 
 ---
@@ -143,35 +143,36 @@
 - `/metrics`, JSON-логи с request/trace ID;
 - freshness, heartbeat, очередь, unknown delivery, SEV1;
 - Prometheus на loopback, алерты и дашборд; отказ API/БД проверен учениями;
-- независимая проверка БД вне VM — Cloud Function не развёрнута (`BLOCKED`).
+- внешний watchdog в Cloud Functions (таймер 5 мин) проверяет публичный `/health/ready`; отдельная SQL-функция `database_external` не развёрнута.
 
-**BI:** SQL-представления и API; нулевой знаменатель — «нет данных».
+**BI:** SQL-представления, API и DataLens — 4 датасета, 3 чарта, дашборд; обновление CSV ручное (Yandex Query отключён).
 
-**5 агентов:** бизнес-аналитик, sysadmin, качество, ИБ, помощник руководителя. Только чтение и проверенные факты.
+**5 агентов:** бизнес-аналитик, sysadmin, качество, ИБ, помощник руководителя. Только чтение и проверенные факты; адаптер GigaChat готов, живой вызов ждёт ключ в Lockbox.
 
 ---
 
 ## Слайд 10. Тестирование и восстановление
 
-**Факт 2026-12-01:**
+**Факт 2026-12-02:**
 
 - `ruff` — PASS;
-- `mypy` — 73 файла, PASS;
-- `pytest` локально на текущей ревизии — **189 passed**, 1 warning, 75.41 s; на облачной VM (`25cd41f`) — **189 passed**, 103.13 s (на `9e80688` было 174);
-- restore drill — PASS, контрольные count и SHA-256 совпали, RTO 1 с;
+- `mypy` — 74 файла, PASS;
+- `pytest` локально на ревизии `0bbeb4f` — **215 passed**; на облачной VM (`25cd41f`) — 189 passed, 103.13 s (на `9e80688` было 174);
+- ZAP baseline по публичному стенду — `FAIL-NEW: 0`, `WARN-NEW: 4` (информационные), `PASS: 64`;
+- restore drill — PASS, контрольные count и SHA-256 совпали, RTO 1 с; PITR — `PITR_VERIFIED`, RPO ≈ 1 мин;
 - load test на VM — 200/200 ok, p95 **180.8 мс**, 85.88 rps;
-- автоматический backup — артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`);
+- автоматический backup — артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`), off-site — `OFFSITE_RESTORE_VERIFIED`;
 - аварийные учения — readiness 503, алерты `firing` и recovery; Telegram-канал доставил baseline и тестовое сообщение;
-- реальная amoCRM — PASS: `check_connection` 200, сделка `16828203` доставлена и сверена (`accepted:verified`); локально `21c795e` — 174 passed.
+- реальная amoCRM — PASS: `check_connection` 200, сделка `16828203` доставлена и сверена (`accepted:verified`);
+- S3-документы — PASS: приватный бакет, ключи из Lockbox, загрузка/скачивание с совпадением SHA-256.
 
 **Не подтверждено:**
 
-- RPO/RTO managed PostgreSQL и WAL/PITR — BLOCKED (managed не оплачивается);
-- off-site backup — сделано (Object Storage + проверенное восстановление);
+- RPO/RTO managed PostgreSQL — BLOCKED (managed не оплачивается);
 - публичный TLS и production-режим — DONE 2026-12-01; AutoSSH — не применялся;
-- внешний наблюдатель за полным отказом VM — BLOCKED (Telegram-канал живёт на той же VM);
-- полный API amoCRM, вебхуки и высокие нагрузки — NOT TESTED;
-- DataLens/Monium — BLOCKED; Lockbox подключён для ключей backup.
+- DataLens — DONE с ручной перезагрузкой CSV; Monium — BLOCKED;
+- живой вызов GigaChat — BLOCKED до ключа в Lockbox;
+- полный API amoCRM, вебхуки и высокие нагрузки — NOT TESTED.
 
 ---
 
@@ -187,11 +188,11 @@
 
 **Итог:**
 
-- рабочий продукт локально и на закрытой облачной VM;
+- рабочий продукт локально и на публичной облачной VM;
 - честные границы;
-- воспроизводимые тесты — 189 passed локально и на VM (`25cd41f`);
-- инфраструктура развёрнута: мониторинг, backup, контролируемые релизы;
-- managed-контур, публичный TLS и реальная CRM — следующие шаги, а не выданное за факт.
+- воспроизводимые тесты — 215 passed локально (`0bbeb4f`), 189 на VM (`25cd41f`);
+- инфраструктура развёрнута: мониторинг, backup, PITR, S3-документы, DataLens, контролируемые релизы;
+- managed-контур и живой вызов GigaChat — следующие шаги, а не выданное за факт.
 
 ---
 

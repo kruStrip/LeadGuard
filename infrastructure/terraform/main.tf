@@ -64,6 +64,13 @@ resource "yandex_vpc_security_group" "app" {
   }
 
   egress {
+    description    = "Outbound OAuth to GigaChat (ngw.devices.sberbank.ru:9443)"
+    protocol       = "TCP"
+    port           = 9443
+    v4_cidr_blocks = [var.gigachat_oauth_cidr]
+  }
+
+  egress {
     description    = "Outbound DNS"
     protocol       = "UDP"
     port           = 53

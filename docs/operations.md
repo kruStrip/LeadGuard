@@ -152,7 +152,8 @@ sudo /usr/local/sbin/leadguard-pitr-rehearsal.sh '2026-12-01 19:45:00+00' \
 | `METRICS_TOKEN` | заменить в env и в конфигурации Prometheus, перезапустить API/агент |
 | Секрет источника | кнопка ротации в UI/API; старый секрет перестаёт приниматься; обновить источник |
 | Пароль БД | сменить в Lockbox, обновить DSN, перезапустить API и воркеры; проверить readiness |
-| S3-ключи | ротация service account, обновить env, проверить загрузку/скачивание |
+| S3-ключи | ротация service account, обновить секрет `leadguard-backup-s3` или `leadguard-documents-s3`, перезапустить `leadguard-secrets.service`, проверить загрузку/скачивание |
+| `GIGACHAT_AUTH_KEY` | перевыпустить в личном кабинете GigaChat, обновить Lockbox `leadguard-gigachat`, перезапустить `leadguard-secrets.service` и API; ключ должен состоять только из `A-Za-z0-9+/=_-` |
 | `TELEGRAM_BOT_TOKEN` | перевыпустить в BotFather, затем `sudo /opt/leadguard/scripts/set_telegram_token.sh` (ввод скрыт, файл обновляется атомарно, сервис перезапускается, уходит тестовое сообщение); старый токен отозвать |
 
 Секреты никогда не печатать в терминал на защите и не прикладывать к тикетам.

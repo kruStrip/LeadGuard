@@ -1,8 +1,8 @@
 # LeadGuard — журнал прогресса
 
-**Дата среза:** 2026-12-01
+**Дата среза:** 2026-12-02
 **Репозиторий:** `/home/kate/LeadGuard`
-**Локальная ревизия:** `9e80688` (плюс правки документации; история — в `git log`)
+**Локальная ревизия:** `0bbeb4f` (плюс правки документации; история — в `git log`)
 **Окружение проверок:** Linux, Python 3.14.0 локально и 3.12.3 на VM, PostgreSQL 17 (Docker) и 16.15 (VM), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1.
 
 ## Сводка по этапам
@@ -10,17 +10,17 @@
 | Этап | Содержание | Статус | Ключевое доказательство |
 |---|---|---|---|
 | 1 | Системное проектирование | DONE | `docs/requirements.md`, `architecture.md`, `data-model.md`, `security.md`, ADR 0001–0009 |
-| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 189 тестов |
+| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 215 тестов |
 | 3 | Ядро доставки | DONE | ingest + outbox + publisher/delivery, integration-тесты |
 | 4 | CRM-интеграции | DONE (эмулятор + реальная amoCRM) | контракт адаптера, 24 contract-теста, реальная доставка в сделку `16828203` |
 | 5 | Диагностика и восстановление | DONE | правила, инциденты, retry, reconciliation, recovery-тесты |
 | 6 | Пользовательский интерфейс | DONE (локально) | 20 шаблонов, 22 E2E-теста, CSP |
-| 7 | Документы и автоматизация | DONE (локально) | storage adapter, quarantine, checks, Cloud Function-шаблон |
-| 8 | Наблюдаемость и BI | DONE (локально + VM), PARTIAL (DataLens) | `/metrics`, Prometheus на VM, алерты, дашборд, analytics API, CSV-снимок для DataLens |
-| 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
+| 7 | Документы и автоматизация | DONE (S3 в production) | storage adapter, quarantine, checks, приватный бакет + Lockbox |
+| 8 | Наблюдаемость и BI | DONE (DataLens с ручным обновлением) | `/metrics`, Prometheus на VM, алерты, analytics API, дашборд DataLens |
+| 9 | ИИ-агенты | DONE (детерминированный + адаптер GigaChat), PARTIAL (живой вызов) | 5 ролей, read-only tools, 10 unit-тестов, GigaChat-нарратор |
 | 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 12,23 ₽ покрыты грантом |
 | 11 | Безопасность, восстановление, IaC | DONE (локально + VM) | security-тесты, auto backup + restore, hardening, Terraform |
-| 12 | Тестирование и приёмка | DONE (локально + VM) | 189 passed на `25cd41f`; p95 180.8 мс; failure drill PASS; matrix F/N |
+| 12 | Тестирование и приёмка | DONE | 215 passed локально; p95 180.8 мс; failure drill PASS; ZAP FAIL-NEW 0; matrix F/N |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
 | 14 | Коммерческое развитие | NOT_APPLICABLE (вне обязательного объёма) | гипотезы и ограничения в `docs/presentation.md` |
 
@@ -57,7 +57,7 @@
 ```text
 .venv/bin/python -m app.cli migrate   → migrations applied
 .venv/bin/python -m app.cli seed --force --leads 200 → 1000 leads, 5 sources, 3 companies
-.venv/bin/python -m pytest            → 174 passed (на VM, ревизия 9e80688)
+.venv/bin/python -m pytest            → 215 passed (локально, Python 3.14)
 ```
 
 **Проблемы:** при обновлении окружения контейнер PostgreSQL останавливался; восстановление — `docker start leadguard-pg` и `pg_isready`. SQLite сознательно не используется.
@@ -114,20 +114,23 @@
 
 ## Этап 7 — документы и автоматизация
 
-**Статус:** DONE (локально). Облачные S3/Cloud Functions — BLOCKED до ресурсов.
+**Статус:** DONE (S3 в production). Независимая Cloud Function для БД — BLOCKED (см. LG-F-03).
 
-- Storage adapter: `LocalStorage` сейчас, S3-совместимый для Yandex Cloud.
+- Storage adapter: `LocalStorage` для dev, `S3Storage` в production (`STORAGE_BACKEND=s3`).
+- Приватный бакет Yandex Object Storage, версионирование, квота 1 ГиБ, lifecycle 3 дня; отдельный SA с ролью `storage.editor` только на бакете.
+- Статические ключи созданы Terraform и лежат только в Lockbox; `leadguard-secrets.service` пишет их в `/run/leadguard/runtime.env` (tmpfs, `0600`).
 - Версии, hash, размер, MIME/структурные проверки, quarantine → accepted/rejected.
 - Нет заявления об антивирусе: выполняется только структурная проверка.
 - Проверка отсутствующего/подменённого объекта отклоняет версию.
-- Независимая Cloud Function `functions/db_check/handler.py` (psycopg, секрет из env, без доступа к внутренним модулям ВМ).
+- Legacy-документ перенесён скриптом `scripts/migrate_documents_to_s3.py` (`migrated=1`), сквозная загрузка/скачивание проверены на production.
+- Независимая Cloud Function `functions/db_check/handler.py` — шаблон (psycopg, секрет из env, без доступа к внутренним модулям ВМ), но в облаке не развёрнута.
 - Уведомления с dedupe и настройками.
 
-**Доказательства:** `test_documents.py` (9), `test_checks.py` (10), README функции.
+**Доказательства:** `test_documents.py` (9), `test_storage_s3.py`, `test_checks.py` (10), `docs/evidence/s3-documents.md`, README функции.
 
 ## Этап 8 — наблюдаемость и BI
 
-**Статус:** DONE (локально); DataLens — PARTIAL (CSV-снимок снят, сервис не подключён); Monium — BLOCKED.
+**Статус:** DONE; DataLens — DONE с ручным обновлением CSV; Monium — BLOCKED.
 
 - Prometheus-метрики: HTTP, очередь, исходы доставки, инциденты, freshness, heartbeat, reconciliation.
 - Алерты: API down, readiness, backlog, oldest item, unknown delivery, SEV1, stale workers/checks/reconciliation, 5xx rate.
@@ -136,16 +139,26 @@
 - Метрики воркеров, очереди и сверки считаются из общей БД (`core/db_metrics.py`), а не из процесса API.
 - Analytics API: summary, series, quality, security; SQL-контроль знаменателей и пустых выборок.
 - `scripts/load_test.py`: локально 200/200 успешных запросов, 10 конкурентных, p95 **157.3 мс**, p99 191.4 мс, 72.78 rps; на VM — 200/200, p95 **180.8 мс**, 85.88 rps.
+- CSV-снимок `scripts/datalens_snapshot.py` (`20261201T205254Z`): summary 19, daily 30, errors 5, sources 2, quality 8, leads 400; `security.csv` пропущен (у роли `owner` нет `audit.read`).
+- DataLens: CSV-подключение («Файлы»), 4 датасета, 3 чарта, KPI-виджет и дашборд «LeadGuard — доставка лидов» (`aqg78lgimfa6t`), организация `organization-typhoon-375`, workbook «LeadGuard BI» (`6mc0mzde5m0yp`).
+- DataLens активирован без платёжного аккаунта: 15-дневный триал, затем одно бесплатное место. Плановое обновление невозможно (Yandex Query отключён 2026-12-01), обновление — ручная перезагрузка CSV.
+- Сверка: `308 / 396 = 0,7778`, `22 + 56 + 10 = 88`, серия и разрез по источникам сходятся со сводкой.
+
+**Доказательства:** `docs/evidence/datalens-workbook.md`, `docs/evidence/datalens-snapshot.md`, `docs/evidence/datalens-dashboard.png`.
 
 ## Этап 9 — ИИ-агенты
 
-**Статус:** DONE для детерминированного адаптера; облачная модель — BLOCKED.
+**Статус:** DONE для детерминированного адаптера; адаптер GigaChat готов, живой вызов — BLOCKED до ключа в Lockbox.
 
 - Пять ролей: бизнес-аналитик, системный администратор, контролёр качества, специалист ИБ, помощник руководителя.
 - Только read-only tenant-scoped инструменты; лимит вызовов; аудит каждого запуска, включая отказ.
 - Prompt injection: вывод инструментов считается данными, не инструкциями; секреты и мутации недоступны.
-- Облачный OpenAI-совместимый адаптер может только пересказывать проверенные результаты, не менять статусы.
-- Тесты: `tests/unit/test_agents.py` (10).
+- Адаптеры: детерминированный (по умолчанию) и `GigaChatNarrator` (`https://api.giga.chat/v1`, OAuth `ngw.devices.sberbank.ru:9443`, scope `GIGACHAT_API_PERS`).
+- Облачная модель может только пересказывать проверенные результаты, не менять статусы; таймаут, лимит токенов и отсутствие инструментов у модели.
+- Русский Trusted Root CA установлен в `/etc/leadguard/russian_trusted_root_ca.pem` (2 сертификата, SHA-256 `6b0878ae…74c7`), TLS до `api.giga.chat` и OAuth-хоста проверен.
+- Egress TCP 9443 к `185.157.96.243/32` добавлен в Terraform (`var.gigachat_oauth_cidr`); после apply OAuth отвечает HTTP 415 без тела запроса.
+- `AI_BACKEND=deterministic` в production; переключение на `gigachat` — после создания секрета `leadguard-gigachat` с ключом `auth_key`.
+- Тесты: `tests/unit/test_agents.py` (10), `tests/unit/test_ai_narrator.py`.
 
 ## Этап 10 — развёртывание в Yandex Cloud
 
@@ -164,7 +177,8 @@
 - Ежедневный backup: `leadguard-backup.timer` (03:30 UTC, retention 14 дней), артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`).
 - Prometheus/node_exporter/blackbox_exporter на loopback; все target `up`. Telegram-нотификатор `leadguard-alerts` доставляет firing/recovery; Alertmanager нет, полный отказ VM снаружи не наблюдается.
 - Аварийные учения: API stop → `LeadGuardApiDown` firing и recovery; PostgreSQL stop → readiness 503 и `LeadGuardDatabaseMetricFailed` firing; оба восстановились.
-- Доставка релизов: bare-репозиторий `/srv/leadguard.git`, рабочая копия `/opt/leadguard`, релиз `939603e` через `scripts/deploy.sh`.
+- Доставка релизов: bare-репозиторий `/srv/leadguard.git`, рабочая копия `/opt/leadguard`, релиз `0bbeb4f` через self-hosted runner и root-owned `scripts/deploy.sh`; CI run `46746808008` и Deploy run `46747092182` успешны (`release 0bbeb4f deployed and smoke-tested`).
+- Документы переведены на S3 (`STORAGE_BACKEND=s3`); миграция legacy-документа и сквозная загрузка/скачивание через публичный API проверены (`docs/evidence/s3-documents.md`).
 - Доступ: SSH — только из доверенного CIDR; публичные 80/443 — только веб-слой. API 8000, PostgreSQL 5432, Prometheus 9090 и exporters SG наружу не открывает.
 - Фактические расходы: 12,23 ₽ за текущий период (скидка −12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ из 4 000 ₽ (до 20.01.2027); в детализации есть 1,16 ₽ SpeechKit вне LeadGuard.
 
@@ -176,11 +190,11 @@
 - `APP_ENV=production`, `APP_COOKIE_SECURE=true`, `APP_BASE_URL=https://leadguard.kotelnikova-ek.ru`; API/PostgreSQL остаются на loopback.
 - `scripts/public_smoke.sh` — `PUBLIC SMOKE TEST PASSED`; вход демо-пользователем и `/app` проверены по HTTPS. Протокол — `docs/evidence/public-tls.md`.
 
-**Ограничения:** managed PostgreSQL и Monium не созданы; DataLens не подключён (есть CSV-снимок, `docs/evidence/datalens-snapshot.md`); AutoSSH — проверенный шаблон без включения; Alertmanager отсутствует, но внешний watchdog в Cloud Functions наблюдает полный отказ VM; WAL/PITR и RPO ≈ 1 мин настроены.
+**Ограничения:** managed PostgreSQL и Monium не созданы; DataLens подключён, но обновление CSV ручное (`docs/evidence/datalens-workbook.md`); AutoSSH — проверенный шаблон без включения; Alertmanager отсутствует, но внешний watchdog в Cloud Functions наблюдает полный отказ VM; WAL/PITR и RPO ≈ 1 мин настроены; живой вызов GigaChat ждёт ключ в Lockbox.
 
 ## Этап 11 — безопасность, восстановление, IaC
 
-**Статус:** DONE (локально + VM); managed PostgreSQL, off-site backup и WAL/PITR — BLOCKED.
+**Статус:** DONE (локально + VM); managed PostgreSQL — BLOCKED (не оплачивается), off-site backup и WAL/PITR — DONE.
 
 - Security headers, CSP, HttpOnly/SameSite, CSRF, rate limit, Argon2id, маскирование логов.
 - Негативные тесты tenant isolation и auth/CSRF: `test_tenant.py` (7), `test_auth_csrf.py` (7).
@@ -190,15 +204,32 @@
 - `docs/backup-restore.md`, `docs/runbooks/restore.md`, `docs/security-hardening.md`.
 - Terraform не содержит секретов; state/tfvars исключены `.gitignore`.
 - Автоматический backup: `/usr/local/sbin/leadguard-backup.sh` + service/timer/tmpfiles; ежедневно 03:30 UTC, retention 14 дней, root-only `/var/backups/leadguard`; первый артефакт 549 995 B, SHA-256 `a666d4bb…fabe7`, восстановление `BACKUP_ARTIFACT_VERIFIED`.
-- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 174 passed (`9e80688`).
+- Off-site: логический дамп в Object Storage (`leadguard-offsite-b1g1dkpiqk5a1e82n84t`), ключи в Lockbox `leadguard-backup-s3`; восстановление из копии — `OFFSITE_RESTORE_VERIFIED` (`docs/evidence/offsite-restore.md`).
+- WAL/PITR: `pg_receivewal` в `wal/`, ежедневный `pg_basebackup` в `base/`; PITR доказан восстановлением на точку (`docs/evidence/pitr.md`), RPO ≈ 1 мин.
+- ZAP baseline по публичному стенду: `FAIL-NEW: 0`, `WARN-NEW: 4` (все информационные), `PASS: 64`; отчёт и разбор — `docs/evidence/zap-baseline.md`.
+- Внешний watchdog (Cloud Function + timer 5 мин) проверяет публичный `/health/ready` и доставляет тревогу в Telegram (`docs/evidence/external-watchdog.md`).
+- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 189 passed (`9e80688`), локально на текущей ревизии — 215 passed.
 
-**Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED. WAL/PITR, off-site копия настроены 2026-12-01; внешний watchdog развёрнут. Restore drill и автоматический backup на локальном PostgreSQL VM выполнены.
+**Не выполнено:** restore drill на облачной managed PostgreSQL — NOT RUN/BLOCKED (кластер не создавался и не оплачивается). Off-site копия, WAL/PITR и внешний watchdog развёрнуты и проверены 2026-12-01; restore drill и автоматический backup на локальном PostgreSQL VM выполнены. Полный пентест, WAF, антивирус и HA — вне MVP и бюджета.
 
 ## Этап 12 — тестирование и приёмка
 
-**Статус:** DONE для локального и облачного контура; публичный TLS — DONE (2026-12-01); managed RPO/RTO и AutoSSH — BLOCKED.
+**Статус:** DONE для локального и облачного контура; публичный TLS, ZAP baseline и S3 — DONE; managed RPO/RTO и AutoSSH — BLOCKED.
 
-Фактический прогон на облачной VM, ревизия `9e80688`:
+Текущий локальный прогон, ревизия `0bbeb4f` (Python 3.14):
+
+```text
+.venv/bin/python -m pytest -q
+215 passed
+
+.venv/bin/ruff check backend simulators tests functions scripts
+All checks passed!
+
+.venv/bin/mypy backend
+Success: no issues found in 74 source files
+```
+
+Последний полный прогон на облачной VM, ревизия `9e80688`:
 
 ```text
 ruff check backend simulators tests functions scripts
@@ -211,7 +242,7 @@ TEST_DATABASE_URL=… .venv/bin/python -m pytest -o addopts="--strict-markers" -
 189 passed, 1 warning in 103.13s (0:01:43)
 ```
 
-Прогон использовал временную БД `leadguard_test`; production-env не загружался. На текущей ревизии `25cd41f` с Telegram-нотификатором локально — **189 passed** за 75.41 с, на VM — **189 passed** за 103.13 с; на ревизии `21c795e` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `939603e` ранее было 150 passed.
+Прогон на VM использовал временную БД `leadguard_test`; production-env не загружался. Локально на `25cd41f` — 189 passed, на `21c795e` — 174 passed (включая 24 contract-теста amoCRM), на `939603e` — 150 passed.
 
 Дополнительные проверки:
 
@@ -220,10 +251,12 @@ scripts/backup_check.sh (VM)      → RESTORE VERIFIED, SHA-256 e3c77f…dfea, R
 leadguard-backup + temp restore   → BACKUP_ARTIFACT_VERIFIED, 1000 leads
 scripts/load_test.py (VM)         → 200/200 ok, p95 180.8 ms, p99 190.8 ms, 85.88 rps
 failure drill (API/DB stop)       → readiness 503, алерты firing и recovery ≤3 мин
-deploy.sh master                  → release 939603e deployed and smoke-tested
+deploy.sh master                  → release 0bbeb4f deployed and smoke-tested
+ZAP baseline (public)             → FAIL-NEW 0, WARN-NEW 4, PASS 64
+S3 documents (public API)         → upload 200 → ACCEPTED → download 200, SHA-256 match
 ```
 
-Непроверенное честно помечено: managed-backup и RPO near-zero на managed — NOT RUN/BLOCKED; AutoSSH — шаблон без применения (для публичного веба не нужен); публичный TLS и production-режим — DONE 2026-12-01 (`docs/evidence/public-tls.md`); внешний watchdog за полным отказом VM — DONE 2026-12-01 (`docs/evidence/external-watchdog.md`); WAL/PITR — DONE, RPO ≈ 1 мин (`docs/evidence/pitr.md`). Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
+Непроверенное честно помечено: managed-backup и RPO near-zero на managed — NOT RUN/BLOCKED; AutoSSH — шаблон без применения (для публичного веба не нужен); публичный TLS и production-режим — DONE 2026-12-01 (`docs/evidence/public-tls.md`); внешний watchdog за полным отказом VM — DONE 2026-12-01 (`docs/evidence/external-watchdog.md`); WAL/PITR — DONE, RPO ≈ 1 мин (`docs/evidence/pitr.md`); S3-бэкенд документов — DONE (`docs/evidence/s3-documents.md`); ZAP baseline — DONE (`docs/evidence/zap-baseline.md`); живой вызов GigaChat — BLOCKED до ключа в Lockbox. Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
 
 ## Этап 13 — документация и защита
 
@@ -244,7 +277,7 @@ deploy.sh master                  → release 939603e deployed and smoke-tested
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Публичный TLS и production-режим (`APP_ENV=production`) включены 2026-12-01. Внешний watchdog за полным отказом VM развёрнут (`docs/evidence/external-watchdog.md`); WAL-архивирование и PITR выполнены, RPO ≈ 1 мин (`docs/evidence/pitr.md`). Осталось: managed PostgreSQL и AutoSSH (для публичного веба не нужен).
+1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Публичный TLS и production-режим (`APP_ENV=production`) включены 2026-12-01. Внешний watchdog за полным отказом VM развёрнут (`docs/evidence/external-watchdog.md`); WAL-архивирование и PITR выполнены, RPO ≈ 1 мин (`docs/evidence/pitr.md`); S3-бэкенд документов и DataLens подключены. Осталось: managed PostgreSQL, живой вызов GigaChat (нужен ключ в Lockbox) и AutoSSH (для публичного веба не нужен).
 2. **amoCRM** — подключена внешней интеграцией и проверена: токен, `check_connection`, доставка и сверка сделки `16828203`. Дубликат интеграции удалён, тестовая сделка оставлена как доказательство; вебхуки и полный API не покрыты.
 3. **N02** — PASS локально и на VM (p95 157.3 / 180.8 мс, 200/200 ok).
 4. **N03/F10** — PASS: restore drill, автоматический backup и восстановление из off-site копии проверены (`OFFSITE_RESTORE_VERIFIED`); отказ API/БД обнаружен ≤3 мин, readiness 503 через ~100 мс, RTO 1 с на 532 KB. Managed RPO near-zero не подтверждён (managed не оплачивается); AutoSSH — шаблон без применения.

@@ -1,16 +1,16 @@
 # LeadGuard — расходы и FinOps
 
-## 1. Фактический статус (2026-12-01)
+## 1. Фактический статус (2026-12-02)
 
 | Позиция | Статус | Факт |
 |---|---|---|
 | Платные ресурсы Yandex Cloud | **созданы** | 1 VM, 1 диск, 2 подсети, 1 сеть, 1 SG, 1 публичный IP |
 | `terraform apply` | **выполнен** | 5 ресурсов, state хранится только локально |
 | Managed PostgreSQL | выключен (`enable_managed_postgres=false`) | не создан |
-| Object Storage | создан вне Terraform | bucket `leadguard-offsite-b1g1dkpiqk5a1e82n84t`, приватный, versioning, лимит 1 GiB |
+| Object Storage | создан | off-site bucket `leadguard-offsite-b1g1dkpiqk5a1e82n84t` и приватный `leadguard-documents-b1g1dkpiqk5a1e82n84t` (versioning, лимит 1 GiB) |
 | Cloud Function | развёрнута (free tier) | `leadguard-watchdog` + таймер 5 мин; в пределах бесплатного лимита (1 млн вызовов/10 ГБ·час) |
-| Lockbox | создан вне Terraform | секреты `leadguard-backup-s3` и `leadguard-watchdog` |
-| DataLens / Monium | не подключены | DataLens — воспроизводимый CSV-снимок (`scripts/datalens_snapshot.py`); Monium — не подключён |
+| Lockbox | создан | секреты `leadguard-backup-s3`, `leadguard-documents-s3`, `leadguard-watchdog` |
+| DataLens / Monium | DataLens подключён (0 ₽), Monium — нет | DataLens: 15-дневный триал, затем одно бесплатное место; 4 датасета, 3 чарта, дашборд; CSV обновляется вручную |
 | Бюджетное уведомление | **активно** | `LeadGuard monthly limit 3999 RUB` |
 | Потребление за текущий период | подтверждено консолью 01.12.2026 | **12,23 ₽**, скидка **−12,23 ₽**, к оплате **0,00 ₽** |
 | Грант | активен | **3 990 ₽ / 4 000 ₽**, 21.11.2026–20.01.2027 (50 дней) |
@@ -24,7 +24,7 @@
 | VPC network | `enpu48rcgkfaqqheh94h` | `leadguard-vpc`, 10.42.0.0/16 |
 | Subnet app | `e9b7c2h1rlhbt3s8k8tm` | `leadguard-app-a`, 10.42.10.0/24, `ru-central1-a` |
 | Subnet db | `e9bo9g4adh7h153etta7` | `leadguard-db-a`, 10.42.20.0/24, `ru-central1-a` |
-| Security group | `enp7vuheoq7c254c6bfl` | ingress 22 c доверенного CIDR, 6432 из app-подсети, 80/443 для демо-домена; egress 443/53/123 |
+| Security group | `enp7vuheoq7c254c6bfl` | ingress 22 c доверенного CIDR, 6432 из app-подсети, 80/443 для демо-домена; egress 443/53/123 + TCP 9443 к OAuth-хосту GigaChat |
 | Compute VM | `fhm2662lthborus1eida` | `leadguard-app-a`, 2 vCPU (100%), 4 GB RAM, Ubuntu 24.04 LTS |
 | Boot disk | `fhml3nr285svuu7it4l9` | network-HDD, 20 GB |
 | Public IP | `84.201.175.109` | динамический, для SSH и публичного демо-домена |
@@ -34,7 +34,7 @@
 | Backup | локальный диск VM + Object Storage | `/var/backups/leadguard` (логический) 14 дней; WAL/base off-site в bucket; PITR |
 | WAL/PITR | локально на VM + Object Storage | `pg_receivewal` + ежедневный `pg_basebackup`; free tier |
 
-Managed PostgreSQL, Monium и DataLens **не создавались**. Cloud Function `leadguard-watchdog` развёрнута в бесплатном лимите. Публичный веб: security group открывает 80/443 для демонстрационного домена; Nginx слушает 80/443 с TLS, PostgreSQL/API/metrics остаются на loopback.
+Managed PostgreSQL и Monium **не создавались**. DataLens подключён без платёжного аккаунта (15-дневный триал, затем одно бесплатное место). Cloud Function `leadguard-watchdog` развёрнута в бесплатном лимите. Публичный веб: security group открывает 80/443 для демонстрационного домена; Nginx слушает 80/443 с TLS, PostgreSQL/API/metrics остаются на loopback.
 
 ### Почему HDD 20 GB, а не SSD 30 GB
 
@@ -56,10 +56,10 @@ Managed PostgreSQL, Monium и DataLens **не создавались**. Cloud Fu
 | 4 GB RAM | 0,33 ₽/GB·ч | 720 × 4 × 0,33 | 950,40 ₽ |
 | 20 GB network-HDD | 0,0048 ₽/GB·ч | 720 × 20 × 0,0048 | 69,12 ₽ |
 | Публичный IP (динамический) | 0,26352 ₽/ч | 720 × 0,26352 | 189,73 ₽ |
-| Lockbox, 2 версии секретов | 0,0274 ₽/ч за версию | 720 × 2 × 0,0274 | 39,46 ₽ |
-| **Итого** | | | **3 034,31 ₽** |
+| Lockbox, 3 версии секретов | 0,0274 ₽/ч за версию | 720 × 3 × 0,0274 | 59,18 ₽ |
+| **Итого** | | | **3 054,03 ₽** |
 
-Запас до потолка **3 999 ₽** — около **965 ₽/мес**. Исходящий трафик до 100 ГБ/мес не тарифицируется; при учебной нагрузке он не достигается. Object Storage и вызовы Cloud Functions остаются в бесплатном лимите.
+Запас до потолка **3 999 ₽** — около **945 ₽/мес**. Исходящий трафик до 100 ГБ/мес не тарифицируется; при учебной нагрузке он не достигается. Object Storage, DataLens (одно место) и вызовы Cloud Functions остаются в бесплатном лимите.
 
 Грант 4 000 ₽ покрывает примерно первый месяц. Грант действует до **20.01.2027**, поэтому после его окончания расходы пойдут с баланса — контур нужно остановить или удалить до этой даты, если он не нужен.
 
@@ -105,8 +105,8 @@ yc resource-manager folder list
 | Внешний наблюдатель за полным отказом VM / Cloud Function | Бесплатно в нашем объёме | 0 ₽ | Cloud Functions: 1 млн вызовов и 10 ГБ·час в месяц бесплатно, триггеры бесплатны. **Развёрнуто 2026-12-01:** `leadguard-watchdog` проверяет публичный `/health/ready` (включает БД) каждые 5 мин и шлёт Telegram; в бесплатном лимите. |
 | Off-site backup / Object Storage | Практически бесплатно | 0 ₽ в free tier | **Настроено:** bucket `leadguard-offsite-b1g1dkpiqk5a1e82n84t`, 30 копий по ~0,6 МБ ≈ 20 МБ (лимит 1 ГБ), ~60 PUT/GET в месяц (лимит 10 000/100 000). |
 | Managed PostgreSQL | Дорого | ≈ 2 200–4 200 ₽/мес за минимальный хост + диск | Free tier нет. При текущей VM 2 995 ₽/мес суммарно выходит за потолок 3 999 ₽. Поэтому и не создавали. |
-| Lockbox | Дёшево, но не бесплатно | ≈ 20 ₽/мес за версию секрета | **Созданы два секрета** по одной версии: `leadguard-backup-s3` (S3-ключи) и `leadguard-watchdog` (Telegram); ~40 ₽/мес. Остальные секреты остаются в env `0640`, маскирование закрывает N04. |
-| DataLens | Бесплатно для одного | 0 ₽ за одно место, 990 ₽/мес за каждое следующее | Блокер — не деньги, а сеть: DataLens облачный, а PostgreSQL на VM слушает loopback. Нужен публичный коннектор/туннель, что конфликтует с N01. Бюджетный обход — CSV-снимок `scripts/datalens_snapshot.py` (снят 2026-12-01, `docs/evidence/datalens-snapshot.md`), 0 ₽. |
+| Lockbox | Дёшево, но не бесплатно | ≈ 20 ₽/мес за версию секрета | **Созданы три секрета** по одной версии: `leadguard-backup-s3` (S3-ключи), `leadguard-documents-s3` (ключи документов) и `leadguard-watchdog` (Telegram); ~60 ₽/мес. Остальные секреты остаются в env `0640`, маскирование закрывает N04. |
+| DataLens | Бесплатно для одного | 0 ₽ за одно место, 990 ₽/мес за каждое следующее | **Подключён без платёжного аккаунта:** 15-дневный триал, затем одно бесплатное место. Живого подключения к PostgreSQL нет (loopback, managed вне бюджета): BI-числа загружаются CSV-снимком `scripts/datalens_snapshot.py`, обновление — ручная перезагрузка, 0 ₽. |
 | Monium | Копейки | ≈ 0–20 ₽/мес | Метрики ресурсов Yandex Cloud пишутся бесплатно; свои метрики — 0,32 ₽/млн значений, алерты — 1,5 ₽/1000 алерто-часов, логи — 4,40 ₽/ГБ. |
 | amoCRM: вебхуки, высокие нагрузки, другие CRM | Вебхуки бесплатны, нужен публичный HTTPS | 0 ₽ + домен | Вебхуки — функция amoCRM; высокие нагрузки можно гонять локально бесплатно, масштабирование VM — платно (и квота 2 vCPU); API других CRM бесплатен, платить нужно временем разработки. |
 
@@ -126,7 +126,7 @@ yc resource-manager folder list
 - Budget alert: **активен** (80%/100%).
 - Фактические расходы: **12,23 ₽** за текущий период (01.12.2026), покрыты скидкой; к оплате **0,00 ₽**; грант **3 990 ₽ / 4 000 ₽** до 20.01.2027.
 - В детализации того же облака есть потребление вне LeadGuard (SpeechKit, 5 запросов, 1,16 ₽), покрытое тем же грантом.
-- Расчётная стоимость контура: **≈ 3 034 ₽/мес**, ниже потолка.
+- Расчётная стоимость контура: **≈ 3 054 ₽/мес**, ниже потолка.
 - Теги/лимиты в IaC: реализованы (`labels`, `max_size`, validation).
 - Ограничение: алерт не является hard cap; остановка ресурсов — ручная.
 
@@ -140,7 +140,7 @@ yc resource-manager folder list
 | 2 | Дождаться статуса `STOPPED`; зафиксировать дату в `docs/evidence/` | — | диск, bucket, Lockbox |
 | 3 | Снять финальный off-site дамп и дождаться последней выгрузки WAL до остановки: `systemctl start leadguard-wal-upload.service`, `systemctl start leadguard-backup.service`, `systemctl start leadguard-basebackup.service` | — | — |
 
-Ожидаемый остаток расходов после остановки: диск ≈ 69 ₽/мес + 2 версии Lockbox ≈ 40 ₽/мес + Object Storage в free tier. Итого ≈ 110 ₽/мес вместо ≈ 3 034 ₽/мес.
+Ожидаемый остаток расходов после остановки: диск ≈ 69 ₽/мес + 3 версии Lockbox ≈ 60 ₽/мес + Object Storage в free tier. Итого ≈ 130 ₽/мес вместо ≈ 3 054 ₽/мес.
 
 Возврат:
 

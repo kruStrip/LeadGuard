@@ -220,12 +220,12 @@ flowchart LR
 
 ## 9. Развёртывание
 
-Локально: Python venv, PostgreSQL (Docker для разработки), uvicorn, эмуляторы. Docker не используется для учебного развёртывания в облаке (ограничение плана). Фактически в облаке: Ubuntu 24.04 VM, venv, локальный PostgreSQL 16, Nginx на публичных 80/443 с Let's Encrypt (TLS 1.2/1.3), шесть systemd-сервисов, Terraform. API, PostgreSQL и Prometheus остаются на loopback. Managed PostgreSQL, Functions и Monium не создавались; Object Storage и Lockbox используются для off-site backup. См. `infrastructure/`, `docs/deployment.md` и `docs/evidence/public-tls.md`.
+Локально: Python venv, PostgreSQL (Docker для разработки), uvicorn, эмуляторы. Docker не используется для учебного развёртывания в облаке (ограничение плана). Фактически в облаке: Ubuntu 24.04 VM, venv, локальный PostgreSQL 16, Nginx на публичных 80/443 с Let's Encrypt (TLS 1.2/1.3), семь systemd-сервисов, Terraform. API, PostgreSQL и Prometheus остаются на loopback. Managed PostgreSQL, Functions и Monium не создавались; Object Storage и Lockbox используются для off-site backup, WAL/base backup и документов. См. `infrastructure/`, `docs/deployment.md` и `docs/evidence/public-tls.md`.
 
 ## 10. Ограничения
 
 - Одна ВМ не обеспечивает промышленную HA; backup не предотвращает простой.
 - Реальная amoCRM проверена на одном аккаунте (account/leads/notes); вебхуки, высокие нагрузки и полный API не покрыты, другие CRM не подключались.
-- DataLens/Message Queue/Monium/AI Studio подключаются по актуальной документации; при отсутствии подтверждения — BLOCKED, локальные адаптеры остаются рабочими.
+- DataLens подключён через CSV-снимок (4 датасета, 3 чарта, дашборд; обновление ручное, Yandex Query отключён). Message Queue и Monium не подключались — BLOCKED; локальные адаптеры остаются рабочими. GigaChat-адаптер готов, живой вызов ждёт ключ в Lockbox.
 - Демо-интерфейс опубликован по HTTPS как осознанное отклонение от N01; используются только синтетические данные, реальные персональные данные не обрабатываются.
 - Публичный TLS защищает только веб-слой; TLS БД не настроен, потому что PostgreSQL не покидает хост.
