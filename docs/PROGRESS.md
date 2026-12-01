@@ -192,7 +192,7 @@
 - Автоматический backup: `/usr/local/sbin/leadguard-backup.sh` + service/timer/tmpfiles; ежедневно 03:30 UTC, retention 14 дней, root-only `/var/backups/leadguard`; первый артефакт 549 995 B, SHA-256 `a666d4bb…fabe7`, восстановление `BACKUP_ARTIFACT_VERIFIED`.
 - Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 174 passed (`9e80688`).
 
-**Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED; WAL/PITR, off-site копия и RPO продового объёма не настроены. Restore drill и автоматический backup на локальном PostgreSQL VM выполнены.
+**Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED. WAL/PITR, off-site копия настроены 2026-12-01; внешний watchdog развёрнут. Restore drill и автоматический backup на локальном PostgreSQL VM выполнены.
 
 ## Этап 12 — тестирование и приёмка
 
@@ -223,7 +223,7 @@ failure drill (API/DB stop)       → readiness 503, алерты firing и reco
 deploy.sh master                  → release 939603e deployed and smoke-tested
 ```
 
-Непроверенное честно помечено: managed-backup/WAL и RPO near-zero — NOT RUN/BLOCKED; AutoSSH — шаблон без применения; публичный TLS и production-режим — DONE 2026-12-01 (`docs/evidence/public-tls.md`); Telegram-канал доставляет алерты, но полный отказ VM снаружи не наблюдается. Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
+Непроверенное честно помечено: managed-backup и RPO near-zero на managed — NOT RUN/BLOCKED; AutoSSH — шаблон без применения (для публичного веба не нужен); публичный TLS и production-режим — DONE 2026-12-01 (`docs/evidence/public-tls.md`); внешний watchdog за полным отказом VM — DONE 2026-12-01 (`docs/evidence/external-watchdog.md`); WAL/PITR — DONE, RPO ≈ 1 мин (`docs/evidence/pitr.md`). Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
 
 ## Этап 13 — документация и защита
 
@@ -244,11 +244,11 @@ deploy.sh master                  → release 939603e deployed and smoke-tested
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Осталось: managed PostgreSQL/WAL, AutoSSH и внешний наблюдатель за полным отказом VM. Публичный TLS и production-режим (`APP_ENV=production`) включены 2026-12-01.
+1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Публичный TLS и production-режим (`APP_ENV=production`) включены 2026-12-01. Внешний watchdog за полным отказом VM развёрнут (`docs/evidence/external-watchdog.md`); WAL-архивирование и PITR выполнены, RPO ≈ 1 мин (`docs/evidence/pitr.md`). Осталось: managed PostgreSQL и AutoSSH (для публичного веба не нужен).
 2. **amoCRM** — подключена внешней интеграцией и проверена: токен, `check_connection`, доставка и сверка сделки `16828203`. Дубликат интеграции удалён, тестовая сделка оставлена как доказательство; вебхуки и полный API не покрыты.
 3. **N02** — PASS локально и на VM (p95 157.3 / 180.8 мс, 200/200 ok).
 4. **N03/F10** — PASS: restore drill, автоматический backup и восстановление из off-site копии проверены (`OFFSITE_RESTORE_VERIFIED`); отказ API/БД обнаружен ≤3 мин, readiness 503 через ~100 мс, RTO 1 с на 532 KB. Managed RPO near-zero не подтверждён (managed не оплачивается); AutoSSH — шаблон без применения.
 5. **N05** — бюджет согласован, алерт активен, расходы сняты; далее контролировать остаток гранта (до 20.01.2027) и потребление.
 6. **Git** — история оформлена английскими коммитами; далее поддерживать атомарные коммиты и не добавлять секреты/`var/`.
 7. **GitHub Actions** — репозиторий опубликован, CI зелёный (run 46718216883), CD на self-hosted runner выполнил деплой `d2e4f7e` (run 46718263340); подробности — `docs/evidence/ci-cd.md`.
-8. **Мониторинг** — Prometheus видит firing-алерты; Telegram-канал доставляет firing/recovery, но Alertmanager отсутствует и полный отказ VM снаружи не наблюдается; локальный UI/API остаётся основным пультом.
+8. **Мониторинг** — Prometheus видит firing-алерты; Telegram-канал доставляет firing/recovery, Alertmanager отсутствует, но внешний watchdog за полным отказом VM развёрнут и шлёт Telegram из Cloud Functions; локальный UI/API остаётся основным пультом.

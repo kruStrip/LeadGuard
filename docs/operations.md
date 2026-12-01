@@ -22,13 +22,17 @@
 systemctl is-active leadguard-api leadguard-publisher leadguard-delivery \
   leadguard-reconcile leadguard-checks prometheus prometheus-node-exporter \
   prometheus-blackbox-exporter
+systemctl is-active leadguard-wal-receive.service leadguard-wal-upload.timer \
+  leadguard-basebackup.timer
 curl -fsS http://127.0.0.1:8000/health/live
 curl -fsS http://127.0.0.1:8000/health/ready
-systemctl list-timers leadguard-backup.timer --no-pager
+systemctl list-timers leadguard-backup.timer leadguard-wal-upload.timer \
+  leadguard-basebackup.timer --no-pager
 journalctl -u leadguard-api -u leadguard-delivery --since '-30 min' -p warning --no-pager
 ```
 
-Ожидается: все юниты `active`, live/ready 200, в журнале нет повторяющихся ошибок подключения к БД/CRM.
+Ожидается: все юниты `active`, live/ready 200, таймеры запланированы, в журнале
+нет повторяющихся ошибок подключения к БД/CRM.
 
 ## 3. Метрики
 
@@ -98,12 +102,47 @@ curl -fsS -b cookies.txt http://127.0.0.1:8000/api/v1/monitoring/status
 
 ## 7. Проверки и БД
 
-- `leadguard_checks` пишутся приложением. Независимая Cloud Function (`database_external`) **не развёрнута**: при недоступности VM внешней проверки БД в текущем контуре нет, это `BLOCKED`.
-- Prometheus и exporters слушают только loopback; доступ — через SSH-туннель. Alertmanager не установлен, но `leadguard-alerts.service` опрашивает `127.0.0.1:9090/api/v1/alerts` и отправляет firing/recovery в Telegram. Если VM или сеть недоступны целиком, уведомление не уйдёт: внешнего наблюдателя за VM нет.
+- `leadguard_checks` пишутся приложением. Внешний watchdog (`leadguard-watchdog`, Cloud Function + таймер 5 мин) **развёрнут 2026-12-01** и проверяет публичный `/health/ready`, который возвращает `200` только при живой БД. Отдельная функция `database_external` (прямой SQL-доступ к loopback БД) не делалась: БД остаётся loopback-only, публичная проверка покрывает тот же отказ. См. [`docs/watchdog.md`](watchdog.md).
+- Prometheus и exporters слушают только loopback; доступ — через SSH-туннель. Alertmanager не установлен, но `leadguard-alerts.service` опрашивает `127.0.0.1:9090/api/v1/alerts` и отправляет firing/recovery в Telegram. Внешний watchdog за полным отказом VM/сети развёрнут (Cloud Function вне ВМ), его вызовы видны в `/var/log/nginx/leadguard-health.log` по `User-Agent: LeadGuardWatchdog/1.0`.
 - Проверка Telegram-алертов: `systemctl status leadguard-alerts`, `journalctl -u leadguard-alerts -n 50`, затем `sudo -u leadguard /opt/leadguard/.venv/bin/python -m app.modules.notifications.telegram --test-message`. Если в журнале `Telegram request failed: ConnectError`, проверить `TELEGRAM_API_IP` в `/etc/leadguard/alerting.env`: на этой VM DNS-адрес `api.telegram.org` недоступен, рабочий edge-адрес закреплён явно.
 - `health/ready` проверяет БД; при 503 приложение не должно получать трафик.
 - При недоступности БД источник не получает ложный ACK; заявка остаётся у источника.
 - После восстановления БД проверить: свежесть проверок, очередь, отсутствие «зависших» lease, сверку.
+
+### Внешний watchdog
+
+```bash
+# здоровый и отказный ручные прогоны
+yc serverless function invoke --name leadguard-watchdog --data '{}'
+yc serverless function invoke --name leadguard-watchdog \
+  --data '{"test": true, "target_url": "https://leadguard.kotelnikova-ek.ru/health/does-not-exist"}'
+# доказательство тиков таймера
+sudo grep LeadGuardWatchdog /var/log/nginx/leadguard-health.log | tail
+yc serverless trigger get --name leadguard-watchdog-5m --format json | jq '{name,status,cron:.rule.timer.cron_expression}'
+```
+
+Ожидается: ручные прогоны `{"ok": true}` и `{"ok": false, "telegram_ok": true}`,
+в журнале — тики каждые 5 минут с `200`. Перевыпуск/передеплой —
+`infrastructure/watchdog/deploy.sh`. Подробности — [`docs/watchdog.md`](watchdog.md).
+
+### WAL и PITR
+
+```bash
+systemctl status leadguard-wal-receive.service --no-pager | head
+systemctl list-timers leadguard-wal-upload.timer leadguard-basebackup.timer --no-pager
+journalctl -u leadguard-wal-upload.service -n 20 --no-pager
+sudo -u postgres psql -Atc "select slot_name,active,pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)) from pg_replication_slots;"
+ls -1 /var/lib/leadguard/wal | tail          # *.partial = текущий, не выгружается
+ls -1 /var/backups/postgres-base             # последний base backup
+# учение PITR в throwaway-кластер на 55432 (живой кластер не трогает)
+sudo /usr/local/sbin/leadguard-pitr-rehearsal.sh '2026-12-01 19:45:00+00' \
+  "select count(*) from some_table where id = 1"
+```
+
+Если `leadguard-wal-receive.service` падает с `Permission denied` на
+`/var/lib/leadguard/wal`, проверить права родителя: `/var/lib/leadguard` должен
+быть `leadguard:leadguard 0755`, а `wal/` — `postgres:postgres 0700`. Подробности
+и результаты учения — [`docs/evidence/pitr.md`](evidence/pitr.md).
 
 ## 8. Ротация секретов
 
