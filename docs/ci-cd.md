@@ -48,7 +48,7 @@ GitHub **не** подключается к ВМ по SSH: задание заб
 - автоматический запуск на push тега `v*` — деплоится тот же тег;
 - `concurrency: deploy-leadguard` не даёт двум деплоям идти одновременно;
 - секрет `SMOKE_PASSWORD` передаётся только в окружение шага и не печатается;
-- `SMOKE_BASE_URL=https://leadguard.kotelnikova-ek.ru`: в production cookie имеют флаг `Secure`, поэтому smoke через `http://127.0.0.1:8000` теряет сессию и ложно падает на `api/leads`/`web/app`. Проверяется тот же путь, что у пользователя — через Nginx и TLS.
+- `SMOKE_BASE_URL=https://leadguard.kotelnikova-ek.ru`: в production cookie имеют флаг `Secure`, поэтому smoke через `http://127.0.0.1:8000` теряет сессию и ложно падает на `api/leads`/`web/app`. Проверяется тот же путь, что у пользователя — через Nginx и TLS. `/metrics` при этом проверяется отдельно по loopback: публичный сайт намеренно отдаёт для него `404`.
 
 ### 3.1. Раннер
 

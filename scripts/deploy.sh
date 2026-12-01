@@ -105,7 +105,8 @@ done
 
 smoke_args=(--base-url "${SMOKE_BASE_URL:-http://127.0.0.1:8000}" --password "$SMOKE_PASSWORD")
 if [[ -n "${METRICS_TOKEN:-}" ]]; then
-  smoke_args+=(--metrics-token "$METRICS_TOKEN")
+  # The public site deliberately 404s /metrics; check the exporter on loopback.
+  smoke_args+=(--metrics-token "$METRICS_TOKEN" --metrics-base-url "http://127.0.0.1:8000")
 fi
 as_app "$venv_dir/bin/python" scripts/smoke_test.py "${smoke_args[@]}"
 echo "release $target deployed and smoke-tested"

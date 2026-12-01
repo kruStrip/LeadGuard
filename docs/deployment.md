@@ -355,7 +355,7 @@ sudo APP_DIR=/opt/leadguard SMOKE_PASSWORD='<demo-admin-password>' \
 5. переустанавливает пакет в venv;
 6. загружает `/etc/leadguard/leadguard.env` и `/root/leadguard-migrate.dsn`, применяет миграции ролью `leadguard_migrate`;
 7. перезапускает шесть сервисов (если `leadguard-alerts` установлен), проверяет `is-active`, печатает журнал при падении;
-8. запускает smoke test (с `METRICS_TOKEN`, если он есть в env) по `SMOKE_BASE_URL`; по умолчанию это `http://127.0.0.1:8000`, но в production нужен `https://<домен>`, иначе `Secure`-cookie не сохраняется и проверка ложно падает.
+8. запускает smoke test (с `METRICS_TOKEN`, если он есть в env) по `SMOKE_BASE_URL`; по умолчанию это `http://127.0.0.1:8000`, но в production нужен `https://<домен>`, иначе `Secure`-cookie не сохраняется и проверка ложно падает. `/metrics` при заданном `METRICS_TOKEN` проверяется отдельным запросом к `http://127.0.0.1:8000/metrics`, потому что публичный Nginx отдаёт для него `404`.
 
 Фактический прогон 2026-12-01 на ревизии `939603e`:
 

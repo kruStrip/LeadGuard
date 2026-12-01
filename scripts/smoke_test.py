@@ -19,6 +19,13 @@ def main() -> int:
     parser.add_argument("--login", default="admin")
     parser.add_argument("--password", required=True)
     parser.add_argument("--metrics-token", default="")
+    parser.add_argument(
+        "--metrics-base-url",
+        default="",
+        help="where /metrics is reachable; defaults to --base-url. Use the "
+        "loopback URL when --base-url points at the public site, which "
+        "deliberately returns 404 for /metrics.",
+    )
     args = parser.parse_args()
 
     failures: list[str] = []
@@ -51,7 +58,12 @@ def main() -> int:
                 failures.append("web/app")
 
         if args.metrics_token:
-            metrics = client.get("/metrics", headers={"authorization": f"Bearer {args.metrics_token}"})
+            metrics_base = (args.metrics_base_url or args.base_url).rstrip("/")
+            metrics = httpx.get(
+                f"{metrics_base}/metrics",
+                headers={"authorization": f"Bearer {args.metrics_token}"},
+                timeout=10,
+            )
             print(f"metrics: {metrics.status_code}")
             if metrics.status_code != 200:
                 failures.append("metrics")
