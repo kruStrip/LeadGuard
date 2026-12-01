@@ -10,7 +10,7 @@
 | Этап | Содержание | Статус | Ключевое доказательство |
 |---|---|---|---|
 | 1 | Системное проектирование | DONE | `docs/requirements.md`, `architecture.md`, `data-model.md`, `security.md`, ADR 0001–0009 |
-| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 174 теста |
+| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 189 тестов |
 | 3 | Ядро доставки | DONE | ingest + outbox + publisher/delivery, integration-тесты |
 | 4 | CRM-интеграции | DONE (эмулятор + реальная amoCRM) | контракт адаптера, 24 contract-теста, реальная доставка в сделку `16828203` |
 | 5 | Диагностика и восстановление | DONE | правила, инциденты, retry, reconciliation, recovery-тесты |
@@ -132,7 +132,7 @@
 - Prometheus-метрики: HTTP, очередь, исходы доставки, инциденты, freshness, heartbeat, reconciliation.
 - Алерты: API down, readiness, backlog, oldest item, unknown delivery, SEV1, stale workers/checks/reconciliation, 5xx rate.
 - Дашборд `monitoring/dashboards/leadguard-overview.json` (JSON валиден).
-- На VM установлены Prometheus 2.45.3, node_exporter 1.7.0, blackbox_exporter 0.24.0; все listener'ы — loopback, четыре target `up`, правила загружены. Alertmanager/внешняя доставка не настраивались.
+- На VM установлены Prometheus 2.45.3, node_exporter 1.7.0, blackbox_exporter 0.24.0; все listener'ы — loopback, четыре target `up`, правила загружены. Alertmanager не устанавливался; `leadguard-alerts` доставляет firing/recovery в Telegram.
 - Метрики воркеров, очереди и сверки считаются из общей БД (`core/db_metrics.py`), а не из процесса API.
 - Analytics API: summary, series, quality, security; SQL-контроль знаменателей и пустых выборок.
 - `scripts/load_test.py`: локально 200/200 успешных запросов, 10 конкурентных, p95 **157.3 мс**, p99 191.4 мс, 72.78 rps; на VM — 200/200, p95 **180.8 мс**, 85.88 rps.
@@ -162,13 +162,13 @@
 - Load test на VM: 200/200 ok, p95 180.8 мс, 85.88 rps.
 - Restore drill на VM (локальный PostgreSQL): counts совпали, SHA-256 зафиксирован, RTO 1 с на 532 KB синтетики.
 - Ежедневный backup: `leadguard-backup.timer` (03:30 UTC, retention 14 дней), артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`).
-- Prometheus/node_exporter/blackbox_exporter на loopback; все target `up`. Внешняя доставка алертов не настроена.
+- Prometheus/node_exporter/blackbox_exporter на loopback; все target `up`. Telegram-нотификатор `leadguard-alerts` доставляет firing/recovery; Alertmanager нет, полный отказ VM снаружи не наблюдается.
 - Аварийные учения: API stop → `LeadGuardApiDown` firing и recovery; PostgreSQL stop → readiness 503 и `LeadGuardDatabaseMetricFailed` firing; оба восстановились.
 - Доставка релизов: bare-репозиторий `/srv/leadguard.git`, рабочая копия `/opt/leadguard`, релиз `85ac036` через `scripts/deploy.sh`.
 - Доступ только через SSH-туннель на loopback; публичные 80/443/5432/8000 закрыты security group.
 - Фактические расходы: 12,23 ₽ за текущий период (скидка −12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ из 4 000 ₽ (до 20.01.2027); в детализации есть 1,16 ₽ SpeechKit вне LeadGuard.
 
-**Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; off-site backup, WAL/PITR и RPO продового объёма не настроены; AutoSSH/TLS — только шаблоны без применения; Alertmanager и внешний канал уведомлений отсутствуют.
+**Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; off-site backup, WAL/PITR и RPO продового объёма не настроены; AutoSSH/TLS — только шаблоны без применения; Alertmanager отсутствует, Telegram-канал работает только пока живы VM и сеть.
 
 ## Этап 11 — безопасность, восстановление, IaC
 
@@ -197,13 +197,13 @@ ruff check backend simulators tests functions scripts
 All checks passed!
 
 mypy backend
-Success: no issues found in 71 source files
+Success: no issues found in 73 source files
 
 TEST_DATABASE_URL=… .venv/bin/python -m pytest -o addopts="--strict-markers" -q
 174 passed, 1 warning in 103.49s (0:01:43)
 ```
 
-Прогон использовал временную БД `leadguard_test`; production-env не загружался. Локальный снимок до двух последних тестов: 148 passed за 32.19 с. На ревизии `b09fb7d` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `85ac036` ранее было 150 passed.
+Прогон использовал временную БД `leadguard_test`; production-env не загружался. На текущей ревизии с Telegram-нотификатором локально — **189 passed** за 79.21 с; на ревизии `b09fb7d` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `85ac036` ранее было 150 passed.
 
 Дополнительные проверки:
 
@@ -215,7 +215,7 @@ failure drill (API/DB stop)       → readiness 503, алерты firing и reco
 deploy.sh master                  → release 85ac036 deployed and smoke-tested
 ```
 
-Непроверенное честно помечено: managed-backup/WAL и RPO near-zero — NOT RUN/BLOCKED; AutoSSH, публичный TLS и production-режим — BLOCKED (только шаблоны); внешняя доставка алертов не настроена. Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
+Непроверенное честно помечено: managed-backup/WAL и RPO near-zero — NOT RUN/BLOCKED; AutoSSH, публичный TLS и production-режим — BLOCKED (только шаблоны); Telegram-канал доставляет алерты, но полный отказ VM снаружи не наблюдается. Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
 
 ## Этап 13 — документация и защита
 
@@ -236,11 +236,11 @@ deploy.sh master                  → release 85ac036 deployed and smoke-tested
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup, мониторинг и аварийные учения выполнены. Осталось: managed PostgreSQL/WAL/off-site backup, AutoSSH, публичный TLS и внешняя доставка алертов. Публичный TLS/AutoSSH и production-режим (`APP_ENV=production`) не заявляются.
+1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup, мониторинг, Telegram-алерты и аварийные учения выполнены. Осталось: managed PostgreSQL/WAL/off-site backup, AutoSSH, публичный TLS и внешний наблюдатель за полным отказом VM. Публичный TLS/AutoSSH и production-режим (`APP_ENV=production`) не заявляются.
 2. **amoCRM** — подключена внешней интеграцией и проверена: токен, `check_connection`, доставка и сверка сделки `16828203`. Дубликат интеграции удалён, тестовая сделка оставлена как доказательство; вебхуки и полный API не покрыты.
 3. **N02** — PASS локально и на VM (p95 157.3 / 180.8 мс, 200/200 ok).
 4. **N03/F10** — PASS: restore drill и автоматический backup проверены; отказ API/БД обнаружен ≤3 мин, readiness 503 через ~100 мс, RTO 1 с на 532 KB. Managed RPO near-zero и off-site копия — BLOCKED; AutoSSH — шаблон без применения.
 5. **N05** — бюджет согласован, алерт активен, расходы сняты; далее контролировать остаток гранта (до 20.01.2027) и потребление.
 6. **Git** — история оформлена английскими коммитами; далее поддерживать атомарные коммиты и не добавлять секреты/`var/`.
 7. **GitHub Actions** — workflow не запускался на GitHub; проверен только локальный эквивалент.
-8. **Мониторинг** — Prometheus видит firing-алерты, но Alertmanager и канал уведомлений отсутствуют; дежурный должен смотреть UI/API.
+8. **Мониторинг** — Prometheus видит firing-алерты; Telegram-канал доставляет firing/recovery, но Alertmanager отсутствует и полный отказ VM снаружи не наблюдается; локальный UI/API остаётся основным пультом.

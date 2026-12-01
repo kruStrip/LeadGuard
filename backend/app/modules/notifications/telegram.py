@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -25,6 +26,10 @@ from typing import Any
 import httpx
 
 LOGGER = logging.getLogger("leadguard.telegram_alerts")
+
+# Bot tokens look like ``123456:AA...``. They end up in request URLs, so any
+# log record that still contains one is redacted before it reaches a handler.
+TOKEN_PATTERN = re.compile(r"\d{6,}:[A-Za-z0-9_-]{20,}\b")
 
 DEFAULT_PROMETHEUS_URL = "http://127.0.0.1:9090"
 DEFAULT_STATE_PATH = Path("/var/lib/leadguard/telegram-alerts.json")
@@ -318,16 +323,43 @@ def run_once(config: NotifierConfig, client: TelegramClient) -> int:
     return len(messages)
 
 
+class _TokenRedactionFilter(logging.Filter):
+    """Remove bot tokens from any log message that still carries one."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if TOKEN_PATTERN.search(message):
+            record.msg = TOKEN_PATTERN.sub("bot<redacted>", message)
+            record.args = ()
+        return True
+
+
+def configure_logging() -> None:
+    """Set up journal-friendly logging without request URLs.
+
+    ``httpx`` logs every request URL at INFO level, and the Telegram Bot API
+    puts the token in the path. Those loggers are therefore kept at WARNING,
+    and a redaction filter on every handler is a second line of defence.
+    """
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+    redaction = _TokenRedactionFilter()
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(redaction)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Send Prometheus alerts to Telegram")
     parser.add_argument("--once", action="store_true", help="poll once and exit")
     parser.add_argument("--test-message", action="store_true", help="send one test message and exit")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    configure_logging()
     config = NotifierConfig.from_env()
     client = TelegramClient(config.token, config.chat_id, api_ip=config.api_ip)
 

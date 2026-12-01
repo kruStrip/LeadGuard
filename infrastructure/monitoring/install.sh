@@ -6,8 +6,9 @@
 # metrics token, loads the alert rules and restarts the services.
 #
 # Ubuntu packages listen on all interfaces by default; the ARGS files below pin
-# every listener to 127.0.0.1. External delivery of firing alerts is NOT
-# configured: there is no Alertmanager and no user notification channel.
+# every listener to 127.0.0.1. Alertmanager is not installed: the separate
+# leadguard-alerts service polls the Prometheus API and sends firing/recovery
+# transitions to Telegram.
 #
 # Usage (as root on the VM):
 #   sudo infrastructure/monitoring/install.sh

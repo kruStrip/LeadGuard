@@ -13,7 +13,7 @@ $ .venv/bin/ruff check backend simulators tests functions scripts
 All checks passed!
 
 $ .venv/bin/mypy backend
-Success: no issues found in 71 source files
+Success: no issues found in 73 source files
 
 $ .venv/bin/python -m compileall -q functions scripts
 (no output; exit 0)
@@ -23,10 +23,10 @@ $ .venv/bin/python -m compileall -q functions scripts
 
 ```text
 $ .venv/bin/python -m pytest
-148 passed, 1 warning in 32.19s
+189 passed, 1 warning in 79.21s
 ```
 
-Это снимок локального дерева до добавления двух тестов (readiness для DB-backed метрик и пропуск сверки без CRM). Предыдущая проверка на облачной VM:
+Это текущее локальное дерево с Telegram-нотификатором (Python 3.14). Предыдущая проверка на облачной VM:
 
 ```text
 $ cd /opt/leadguard   # ревизия 85ac036
@@ -53,6 +53,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 |---|---:|
 | `tests/unit/test_diagnostics.py` | 12 |
 | `tests/unit/test_agents.py` | 10 |
+| `tests/unit/test_telegram_alerts.py` | 15 |
 | `tests/security/test_tenant.py` | 7 |
 | `tests/security/test_auth_csrf.py` | 7 |
 | `tests/contract/test_crm_adapter.py` | 10 |
@@ -71,9 +72,9 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 | `tests/integration/test_source_simulator.py` | 6 |
 | `tests/integration/test_trace.py` | 2 |
 | `tests/e2e/test_web.py` | 22 |
-| **Итого** | **174** |
+| **Итого** | **189** |
 
-Таблица соответствует ревизии `62a6674`; на VM эти же 174 теста пройдены за 103.49 с. Ранее на `85ac036` без amoCRM-контракта было 150 тестов за 88.26 с.
+Таблица соответствует текущей ревизии с Telegram-нотификатором; локально эти 189 тестов пройдены за 79.21 с. На VM ревизия `62a6674` дала 174 теста за 103.49 с, ранее на `85ac036` без amoCRM-контракта — 150 за 88.26 с.
 
 ## 3. Terraform
 
@@ -148,7 +149,7 @@ mean_ms: 110.2
 | F08 | PASS (локально), BLOCKED (Cloud Function) | checks 10; функция не развёрнута |
 | F09 | PASS (локально, deterministic), BLOCKED (DataLens) | agents 10 + analytics API; DataLens не подключён |
 | F10 | PASS (restore + auto backup), BLOCKED (AutoSSH) | restore drill, `BACKUP_ARTIFACT_VERIFIED`; AutoSSH — только шаблон |
-| N01 | PASS (облачный стенд) | VM `fhm2662lthborus1eida`, 5 сервисов `active`, smoke PASS; публичный TLS не заявлен |
+| N01 | PASS (облачный стенд) | VM `fhm2662lthborus1eida`, 6 сервисов `active`, smoke PASS; публичный TLS не заявлен |
 | N02 | PASS (локально и облако) | локально p95 157.3 мс; VM p95 180.8 мс, 200/200 ok |
 | N03 | PASS (drill) | readiness 503 через ~100 мс; алерты firing ≤95 с (DB) и ~3 мин (API); RTO 1 с на 532 KB |
 | N04 | PASS (локально) | security-тесты, синтетика, ревизия |
@@ -161,7 +162,7 @@ mean_ms: 110.2
 2. Cloud Function не развёрнута: проверить `database_external` при остановленной VM нельзя.
 3. Реальная amoCRM подключена и проверена (§10); дубликат интеграции удалён 2026-12-01, тестовая сделка `16828203` оставлена по решению пользователя как доказательство.
 4. AutoSSH и публичный TLS не применены — есть только шаблоны `infrastructure/client/leadguard-tunnel.service.example` и `infrastructure/nginx/leadguard-tls.conf.example`; в production-режиме нужен `APP_COOKIE_SECURE=true` и TLS.
-5. Alertmanager и внешний канал уведомлений не настроены: firing-алерты видны только через SSH-туннель в локальном Prometheus/UI.
+5. Alertmanager не установлен. Telegram-канал настроен (`leadguard-alerts`, см. §11) и проверен фактической доставкой; при полном отказе VM/сети уведомление не уйдёт, внешнего наблюдателя нет.
 6. Контролировать остаток гранта (до 20.01.2027) и потребление.
 
 До выполнения этих пунктов соответствующие статусы остаются `BLOCKED`/`NOT RUN`; они не выдаются за PASS.
@@ -302,7 +303,7 @@ $ sudo ss -lntp | grep -E ':(9090|9100|9115)\b'
 127.0.0.1:9115  blackbox_exporter
 ```
 
-Все четыре scrape-target `up`; правила загружены. Alertmanager и внешняя доставка отсутствуют, доступ — через SSH-туннель на `127.0.0.1:9090`. Метрики воркеров/сверки считаются из общей БД, поэтому не зависят от процесса, который отдаёт `/metrics`.
+Все четыре scrape-target `up`; правила загружены. Alertmanager не устанавливался; `leadguard-alerts` доставляет firing/recovery в Telegram (см. §11), доступ к Prometheus — через SSH-туннель на `127.0.0.1:9090`. Метрики воркеров/сверки считаются из общей БД, поэтому не зависят от процесса, который отдаёт `/metrics`.
 
 ### Контролируемый релиз и исправление сверки
 
@@ -335,7 +336,7 @@ estimate         2 994,85 ₽/мес при тарифах с НДС
 - Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, DataLens, Monium: не создавались.
 - Managed-backup/WAL, RPO near-zero и RTO для продового объёма: не подтверждены; измеренный RTO 1 с относится к 532 KB синтетики, ежедневный RPO — до 24 ч.
 - Реальная amoCRM: подключена и проверена доставкой и сверкой; полный API amoCRM и другие CRM не покрыты.
-- Внешняя доставка алертов: нет Alertmanager/канала; firing виден только в локальном UI/API.
+- Внешняя доставка алертов: Alertmanager нет; Telegram-канал настроен и проверен, но полный отказ VM/сети снаружи не наблюдается.
 
 ## 10. Реальная amoCRM (2026-12-01, ревизия `b09fb7d`)
 

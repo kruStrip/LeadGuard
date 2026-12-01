@@ -1,7 +1,7 @@
 # LeadGuard — приёмка и протокол результатов
 
 **Правило:** статус PASS ставится только после фактического выполнения. Неподтверждённое — PENDING/BLOCKED/NOT RUN. Артефакты — в `docs/evidence/` и CI-логах, без секретов.
-**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM — **174 passed** на ревизии `62a6674` (ранее 150 на `85ac036`), локально на `b09fb7d` — **174 passed**. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`). Публичный TLS и production-режим не заявляются.
+**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM — **174 passed** на ревизии `62a6674` (ранее 150 на `85ac036`), локально на текущей ревизии с Telegram-нотификатором — **189 passed**. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`); Telegram-алерты проверены фактической доставкой. Публичный TLS и production-режим не заявляются.
 
 ## 1. Матрица F01–F10, N01–N05, P2
 
@@ -53,9 +53,10 @@
 
 ```text
 ruff check backend simulators tests functions scripts → All checks passed!
-mypy backend                                          → Success: no issues found in 71 source files
+mypy backend                                          → Success: no issues found in 73 source files
 pytest (локально, Python 3.14)                        → 148 passed, 1 warning (снимок до двух новых тестов)
 pytest (VM, Python 3.12.3, ревизия 62a6674)           → 174 passed, 1 warning in 103.49s
+pytest (локально, текущая ревизия + Telegram)         → 189 passed, 1 warning in 79.21s
 pytest (VM, Python 3.12.3, ревизия 85ac036, история)  → 150 passed, 1 warning in 88.26s
 terraform fmt -check -recursive infrastructure/terraform → exit 0
 terraform validate                                    → Success! The configuration is valid.
@@ -72,7 +73,7 @@ amoCRM check_connection (VM → meowk.amocrm.ru)        → verified, HTTP 200
 amoCRM synthetic delivery (VM)                        → DELIVERED, crm_id 16828203, accepted:verified
 ```
 
-На облачной VM пять systemd-юнитов `active`; PostgreSQL, Nginx, API и Prometheus слушают только loopback. Аварийные учения: API остановлен 14:35:15–14:38:10Z (`LeadGuardApiDown` firing, восстановление 14:38:12Z); PostgreSQL остановлен 14:39:05–14:40:40Z (`/health/ready` 503, `LeadGuardDatabaseMetricFailed` firing, восстановление 14:40:42Z). Остался `firing` только честный seeded-алерт `LeadGuardOpenSev1Incident`.
+На облачной VM шесть systemd-юнитов `active`; PostgreSQL, Nginx, API и Prometheus слушают только loopback. Telegram-нотификатор отправил baseline и тестовое сообщение; состояние — в `/var/lib/leadguard/telegram-alerts.json`. Аварийные учения: API остановлен 14:35:15–14:38:10Z (`LeadGuardApiDown` firing, восстановление 14:38:12Z); PostgreSQL остановлен 14:39:05–14:40:40Z (`/health/ready` 503, `LeadGuardDatabaseMetricFailed` firing, восстановление 14:40:42Z). Остался `firing` только честный seeded-алерт `LeadGuardOpenSev1Incident`.
 
 ## 4. Что именно не подтверждено
 
@@ -84,7 +85,7 @@ amoCRM synthetic delivery (VM)                        → DELIVERED, crm_id 1682
 | Отказ БД (N03) | Учения на VM выполнены: readiness 503, алерт firing ≤95 с. Управляемый отказ managed-кластера не проверялся | Отдельный drill на managed PostgreSQL после его создания |
 | AutoSSH | Туннель поднимается вручную; `infrastructure/client/leadguard-tunnel.service.example` не применялся | Установить autossh/systemd на рабочей станции, проверить переподключение |
 | RPO продового объёма | Ежедневный `pg_dump` без WAL; RPO ≈ 24 ч, копия на той же VM | Настроить off-site/Object Storage и непрерывное архивирование |
-| Внешние уведомления | Alertmanager и канал доставки не настроены; firing виден только в локальном UI/API | Подключить канал после согласования |
+| Внешние уведомления | Telegram-канал настроен и проверен (baseline, тестовое сообщение); Alertmanager нет. При полном отказе VM уведомление не уйдёт | Добавить внешний наблюдатель за VM для полного отказа |
 | DataLens/Monium/Lockbox | Нет доступа/ресурсов | Подключить после согласования |
 | Antivirus | Не реализован | Внедрить сканер для коммерческого контура |
 | HA/SLA | Одна VM | Отдельный этап после измерений |

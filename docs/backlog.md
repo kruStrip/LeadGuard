@@ -70,7 +70,7 @@
 | LG-F-02 | In-app уведомления, dedupe, настройки | F08 | DONE | `notifications` модуль/UI |
 | LG-F-03 | Autonomous DB check function (вне ВМ) | F08 | DONE (код), BLOCKED (deploy) | `functions/db_check/`; не развёрнута |
 | LG-F-04 | Scheduler/triggers, тестируемые вызовы | F08 | DONE | checks/reconcile циклы |
-| LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (VM, loopback) | Prometheus/node/blackbox на VM, 4 target `up`; Alertmanager/внешние уведомления отсутствуют |
+| LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (VM, loopback + Telegram) | Prometheus/node/blackbox на VM, 4 target `up`; Alertmanager нет, `leadguard-alerts` доставляет firing/recovery в Telegram (baseline и тест доставлены) |
 | LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API), BLOCKED (DataLens) | analytics API; DataLens не подключён |
 | LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (deterministic), BLOCKED (cloud model) | `test_agents.py` (10) |
 | LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply + deploy pipeline) | VM/SG/VPC развёрнуты; bare remote `/srv/leadguard.git`; релиз `85ac036` через `deploy.sh`; см. `docs/costs.md` |
@@ -89,7 +89,7 @@
 
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
-| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 174 passed на VM (`62a6674`); p95 180.8 ms; failure drill PASS |
+| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 189 passed локально на ревизии с Telegram-нотификатором; 174 passed на VM (`62a6674`); p95 180.8 ms; failure drill PASS |
 | LG-H-02 | Матрица F/N с фактическими результатами | все | DONE | `docs/acceptance.md`, evidence |
 | LG-H-03 | README, API, runbooks, презентация | все | DONE | docs suite, `presentation.md` |
 | LG-H-04 | Демо-сценарий и резервная запись | F10 | DONE (сценарий/план) | `docs/demo.md`; запись не приложена |
@@ -117,4 +117,4 @@
 | H | 4 | 0 | 0 |
 | I | 1 | 0 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, мониторинг и аварийные учения выполнены; pytest на VM — 174 passed (ревизия `62a6674`), локально на `b09fb7d` — 174 passed; ранее на VM `85ac036` было 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, off-site backup, WAL/PITR, внешняя доставка алертов и AutoSSH/TLS остаются `BLOCKED`/`NOT RUN`, а не выполненными пунктами.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest локально на текущей ревизии — 189 passed, на VM `62a6674` — 174 passed, ранее на `85ac036` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, off-site backup, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH/TLS остаются `BLOCKED`/`NOT RUN`, а не выполненными пунктами.

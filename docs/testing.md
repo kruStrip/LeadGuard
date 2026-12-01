@@ -49,13 +49,13 @@ $ .venv/bin/ruff check backend simulators tests functions scripts
 All checks passed!
 
 $ .venv/bin/mypy backend
-Success: no issues found in 71 source files
+Success: no issues found in 73 source files
 
 $ .venv/bin/python -m pytest
-148 passed, 1 warning in 32.19s
+189 passed, 1 warning in 79.21s
 ```
 
-Локальный снимок сделан до двух последних тестов. Актуальная ревизия `62a6674` проверена на облачной VM (Python 3.12.3, PostgreSQL 16.15) против временной БД `leadguard_test`:
+Актуальная ревизия с Telegram-нотификатором проверена локально (Python 3.14) и на облачной VM (Python 3.12.3, PostgreSQL 16.15) против временной БД `leadguard_test`:
 
 ```text
 $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
@@ -73,6 +73,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 |---|---:|---|
 | `tests/unit/test_diagnostics.py` | 12 | правила 401/403/400/429/5xx/timeout/2xx, факты vs гипотезы |
 | `tests/unit/test_agents.py` | 10 | 5 ролей, read-only tools, prompt injection, аудит |
+| `tests/unit/test_telegram_alerts.py` | 15 | парсинг Prometheus, dedup/recovery, состояние, redaction токена, pinned IP |
 | `tests/security/test_tenant.py` | 7 | изоляция компаний, чужие ID, RBAC |
 | `tests/security/test_auth_csrf.py` | 7 | вход, сессия, CSRF, rate limit, logout |
 | `tests/contract/test_crm_adapter.py` | 10 | контракт адаптера и режимы эмулятора |
@@ -91,7 +92,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 | `tests/integration/test_source_simulator.py` | 6 | подпись, ошибки, duplicate/conflict |
 | `tests/integration/test_trace.py` | 2 | сквозной trace ID |
 | `tests/e2e/test_web.py` | 22 | вход, страницы, 403, CSRF, logout, CSP, статика |
-| **Итого** | **174** | |
+| **Итого** | **189** | |
 
 ## 5. Нагрузочный тест (локально)
 
@@ -138,7 +139,7 @@ scripts/backup_check.sh
 | RPO/RTO на managed PostgreSQL | BLOCKED | нет кластера/бэкапов; локальный RTO 1 с на 532 KB |
 | Off-site backup / WAL/PITR | BLOCKED | копия на той же VM, Object Storage не создан |
 | Публичный TLS/AutoSSH | BLOCKED | только шаблоны, не применены |
-| Внешняя доставка алертов | BLOCKED | нет Alertmanager/канала |
+| Внешняя доставка алертов | PASS (Telegram) | `leadguard-alerts` опрашивает Prometheus API; baseline и тестовое сообщение доставлены. Полный отказ VM снаружи не наблюдается |
 | Реальная amoCRM | PASS (real account) | external integration; delivery `16828203` — `accepted:verified`; см. evidence §10 |
 | DataLens/Monium/Lockbox | BLOCKED | нет доступа/ресурсов |
 | Penetration test | NOT RUN | вне объёма |

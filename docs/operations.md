@@ -99,7 +99,8 @@ curl -fsS -b cookies.txt http://127.0.0.1:8000/api/v1/monitoring/status
 ## 7. Проверки и БД
 
 - `leadguard_checks` пишутся приложением. Независимая Cloud Function (`database_external`) **не развёрнута**: при недоступности VM внешней проверки БД в текущем контуре нет, это `BLOCKED`.
-- Prometheus и exporters слушают только loopback; доступ — через SSH-туннель. Alertmanager и внешняя доставка уведомлений не настроены, поэтому firing-алерт виден только в локальном UI/API.
+- Prometheus и exporters слушают только loopback; доступ — через SSH-туннель. Alertmanager не установлен, но `leadguard-alerts.service` опрашивает `127.0.0.1:9090/api/v1/alerts` и отправляет firing/recovery в Telegram. Если VM или сеть недоступны целиком, уведомление не уйдёт: внешнего наблюдателя за VM нет.
+- Проверка Telegram-алертов: `systemctl status leadguard-alerts`, `journalctl -u leadguard-alerts -n 50`, затем `sudo -u leadguard /opt/leadguard/.venv/bin/python -m app.modules.notifications.telegram --test-message`. Если в журнале `Telegram request failed: ConnectError`, проверить `TELEGRAM_API_IP` в `/etc/leadguard/alerting.env`: на этой VM DNS-адрес `api.telegram.org` недоступен, рабочий edge-адрес закреплён явно.
 - `health/ready` проверяет БД; при 503 приложение не должно получать трафик.
 - При недоступности БД источник не получает ложный ACK; заявка остаётся у источника.
 - После восстановления БД проверить: свежесть проверок, очередь, отсутствие «зависших» lease, сверку.
@@ -113,6 +114,7 @@ curl -fsS -b cookies.txt http://127.0.0.1:8000/api/v1/monitoring/status
 | Секрет источника | кнопка ротации в UI/API; старый секрет перестаёт приниматься; обновить источник |
 | Пароль БД | сменить в Lockbox, обновить DSN, перезапустить API и воркеры; проверить readiness |
 | S3-ключи | ротация service account, обновить env, проверить загрузку/скачивание |
+| `TELEGRAM_BOT_TOKEN` | перевыпустить в BotFather, заменить только в `/etc/leadguard/alerting.env`, `systemctl restart leadguard-alerts`, отправить `--test-message`; старый токен отозвать |
 
 Секреты никогда не печатать в терминал на защите и не прикладывать к тикетам.
 

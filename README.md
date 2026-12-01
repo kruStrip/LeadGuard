@@ -26,7 +26,7 @@ LeadGuard — учебно-практический B2B-сервис, котор
 | BI | SQL-представления и API-аналитика с явным контролем знаменателей |
 | AI | Пять фиксированных ролей с read-only tenant-scoped инструментами; детерминированный адаптер по умолчанию |
 | Инфраструктура | Terraform для Yandex Cloud (без автоматического `apply`), systemd, Nginx, автоматический backup, Prometheus на VM, deploy-скрипт, CI, runbooks |
-| Тесты | 174 теста на реальном PostgreSQL: unit, integration, contract, security, E2E; пройдены локально и на облачной VM |
+| Тесты | 189 тестов на реальном PostgreSQL: unit, integration, contract, security, E2E; пройдены локально и на облачной VM (исторический прогон 174 на `62a6674`) |
 
 ## Стек
 
@@ -118,7 +118,7 @@ Seed создаёт 3 компании, 9 пользователей, 5 исто
 .venv/bin/python -m pytest
 ```
 
-Фактический результат текущей ревизии: **174 passed, 1 warning in 103.49s** на облачной VM (Python 3.12.3, ревизия `62a6674`, временная тестовая БД); локальный снимок до двух последних тестов — 148 passed за 32.19 с, на `b09fb7d` локально — 174 passed. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
+Фактический результат текущей ревизии: **189 passed, 1 warning in 79.21s** локально (Python 3.14); на облачной VM (Python 3.12.3, ревизия `62a6674`, временная тестовая БД) — 174 passed за 103.49 с, на `b09fb7d` локально — 174 passed. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
 
 ## Структура репозитория
 
@@ -145,8 +145,8 @@ docs/                   требования, архитектура, ADR, runbo
 ## Границы и честный статус
 
 - **amoCRM подключена и проверена**: внешняя интеграция с долгоживущим токеном; синтетическая сделка `16828203` доставлена в воронку `LeadGuard` и сверена (`accepted:verified`, HTTP 200). Покрыты только используемые ресурсы API (account/leads/notes); полный API amoCRM и вебхуки не заявляются. Для локальной демонстрации без внешней CRM остаётся эмулятор.
-- **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; доступ через SSH-туннель, публичных портов нет. Managed PostgreSQL и Object Storage выключены. Релизы идут через bare-репозиторий на VM и `scripts/deploy.sh`. Фактические расходы и бюджет — в `docs/costs.md`.
-- **Backup и мониторинг**: ежедневный `pg_dump` по таймеру (03:30 UTC, 14 дней, артефакт проверен восстановлением), Prometheus/node/blackbox на loopback. Копия лежит на той же VM, off-site backup и Alertmanager не настроены; firing-алерты видны только в локальном UI/API.
+- **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; доступ через SSH-туннель, публичных портов нет. Managed PostgreSQL и Object Storage выключены. Релизы идут через bare-репозиторий на VM и `scripts/deploy.sh`. Фактические расходы и бюджет — в `docs/costs.md`.
+- **Backup и мониторинг**: ежедневный `pg_dump` по таймеру (03:30 UTC, 14 дней, артефакт проверен восстановлением), Prometheus/node/blackbox на loopback. Копия лежит на той же VM, off-site backup не настроен. Alertmanager нет; `leadguard-alerts` отправляет firing/recovery в Telegram, но полный отказ VM снаружи не наблюдается.
 - **Load test и restore drill** выполнены локально и на облачной VM (load p95 180.8 мс; restore counts/SHA-256 совпали, RTO 1 с на 532 KB). Отказ API/БД проверен: readiness 503, алерты `firing` и recovery. Managed PostgreSQL, RPO near-zero и RTO продового объёма не подтверждены.
 - **AutoSSH и публичный TLS** не настроены — в репозитории есть только не применённые шаблоны; production-режим не заявляется.
 - Одна ВМ — осознанное ограничение учебного контура; HA/SLA не заявляются.

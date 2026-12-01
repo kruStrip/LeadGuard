@@ -25,7 +25,7 @@ Yandex Cloud VPC 10.42.0.0/16
 
 - Публичный IP `84.201.175.109` нужен только для SSH и туннеля.
 - Порты 80/443/8000/5432 наружу не открыты; security group разрешает ingress только 22 с доверенного CIDR и 6432 из app-подсети.
-- Мониторинг слушает только loopback: `9090` (Prometheus), `9100` (node_exporter), `9115` (blackbox_exporter). Alertmanager и внешняя доставка уведомлений не настроены — сработавшие алерты видны только в локальном UI/API.
+- Мониторинг слушает только loopback: `9090` (Prometheus), `9100` (node_exporter), `9115` (blackbox_exporter). Alertmanager не устанавливался; `leadguard-alerts.service` опрашивает Prometheus API и отправляет firing/recovery в Telegram. Срабатывания также видны в локальном UI/API. При полном отказе VM уведомление не уйдёт — внешнего наблюдателя нет.
 - Ежедневный backup — на той же VM (`/var/backups/leadguard`, root-only). Это защита от ошибки оператора, а не от потери диска; off-site копия не настроена.
 - Egress ограничен 443/TCP, 53/UDP, 123/UDP. Поэтому apt на VM переведён на HTTPS-зеркала — это не ослабление, а следствие политики.
 - Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, Monium, DataLens не создавались.
@@ -183,18 +183,18 @@ sudo -u leadguard -H bash -c 'set -a; . /etc/leadguard/leadguard.env; set +a;
 sudo cp infrastructure/systemd/leadguard-*.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now leadguard-api leadguard-publisher leadguard-delivery \
-  leadguard-reconcile leadguard-checks
+  leadguard-reconcile leadguard-checks leadguard-alerts
 ```
 
 Проверка:
 
 ```bash
 systemctl is-active leadguard-api leadguard-publisher leadguard-delivery \
-  leadguard-reconcile leadguard-checks
+  leadguard-reconcile leadguard-checks leadguard-alerts
 journalctl -u leadguard-api -n 100 --no-pager
 ```
 
-Все пять юнитов `active`; ошибок конфигурации/подключения к БД в журнале нет.
+Все шесть юнитов `active`; ошибок конфигурации/подключения к БД в журнале нет. `leadguard-alerts` требует `/etc/leadguard/alerting.env` (см. ниже), иначе не стартует.
 
 Ежедневный backup ставится отдельно (root, `oneshot`):
 
@@ -221,6 +221,20 @@ sudo ss -lntp | grep -E ':(9090|9100|9115)\b'
 ```
 
 Доступ к Prometheus — только через туннель: `ssh -N -L 19090:127.0.0.1:9090 ubuntu@84.201.175.109`, затем <http://127.0.0.1:19090>. Alertmanager не устанавливался.
+
+Telegram-уведомления ставятся отдельно. Создать `/etc/leadguard/alerting.env` из шаблона (в Git только placeholder, реальный токен не коммитится):
+
+```bash
+sudo install -m 0640 -o root -g leadguard \
+  infrastructure/systemd/leadguard-alerts.env.example /etc/leadguard/alerting.env
+sudoedit /etc/leadguard/alerting.env   # токен, chat_id, при необходимости TELEGRAM_API_IP
+sudo systemctl daemon-reload
+sudo systemctl enable --now leadguard-alerts
+sudo -u leadguard /opt/leadguard/.venv/bin/python \
+  -m app.modules.notifications.telegram --test-message
+```
+
+Шаблон лежит в `infrastructure/systemd/leadguard-alerts.env.example`; реальный файл в Git не попадает. `TELEGRAM_API_IP` нужен только там, где DNS-адрес Telegram недоступен: клиент соединяется с этим IP, но проверяет TLS и отправляет `Host`/SNI для `api.telegram.org`. На текущей VM закреплён `149.154.167.220`; это edge-адрес Telegram и может измениться.
 
 ## 8. Nginx
 
@@ -298,7 +312,7 @@ sudo APP_DIR=/opt/leadguard SMOKE_PASSWORD='<demo-admin-password>' \
 4. переходит в detached HEAD на целевой commit;
 5. переустанавливает пакет в venv;
 6. загружает `/etc/leadguard/leadguard.env` и `/root/leadguard-migrate.dsn`, применяет миграции ролью `leadguard_migrate`;
-7. перезапускает пять сервисов, проверяет `is-active`, печатает журнал при падении;
+7. перезапускает шесть сервисов (если `leadguard-alerts` установлен), проверяет `is-active`, печатает журнал при падении;
 8. запускает smoke test (с `METRICS_TOKEN`, если он есть в env).
 
 Фактический прогон 2026-12-01 на ревизии `85ac036`:
@@ -317,9 +331,9 @@ SMOKE TEST PASSED
 release 85ac036 deployed and smoke-tested
 ```
 
-Проверка кода перед релизом на VM: `pytest` — 174 passed на ревизии `62a6674` (см. `docs/evidence/acceptance-run.md`).
+Проверка кода перед релизом на VM: `pytest` — **189 passed** на ревизии с Telegram-нотификатором (см. `docs/evidence/acceptance-run.md`); исторический прогон на `62a6674` — 174 passed.
 
-Релиз `b09fb7d` с amoCRM-адаптером развёрнут тем же `scripts/deploy.sh master --yes` 2026-12-01: миграции применились, smoke-тест — все 200, `SMOKE TEST PASSED`. Локально на этой ревизии — 174 passed, из них 24 контрактных теста адаптера; на VM выполнены smoke и проверка `check_connection` к реальному аккаунту (HTTP 200). Токен передан только в `/etc/leadguard/leadguard.env`, вне Git и логов.
+Релиз `b09fb7d` с amoCRM-адаптером развёрнут тем же `scripts/deploy.sh master --yes` 2026-12-01: миграции применились, smoke-тест — все 200, `SMOKE TEST PASSED`. На ревизии `b09fb7d` — 174 passed, из них 24 контрактных теста адаптера; на VM выполнены smoke и проверка `check_connection` к реальному аккаунту (HTTP 200). Токен передан только в `/etc/leadguard/leadguard.env`, вне Git и логов.
 
 ### AutoSSH и TLS — только шаблоны
 
@@ -342,5 +356,5 @@ release 85ac036 deployed and smoke-tested
 - Реальная amoCRM подключена как внешняя интеграция (долгоживущий токен, scope «Доступ к данным аккаунта»). Токен хранится только в `/etc/leadguard/leadguard.env` (`0640 root:leadguard`). Проверена доставка синтетической заявки в воронку `11555110` (сделка `16828203`, `accepted:verified`); см. `docs/evidence/acceptance-run.md` §10.
 - В amo-market остаётся одна запись `LeadGuard` — рабочая интеграция ID `77f42f2c-8ae0-4f30-ab31-0bbef3714af7`. Дубликат `19692b11-4435-45ad-8241-01d80a1080dd` удалён вручную через «Редактировать → Удалить интеграцию»; после удаления `check_connection` рабочей интеграции снова вернул HTTP 200. Эмулятор в текущем контуре выключен; интеграции seed-компаний остаются `emulator` и штатно пропускаются сверкой.
 - Cloud Function, DataLens, Monium, Lockbox не развёрнуты.
-- Prometheus и exporters слушают только loopback; Alertmanager и внешние уведомления отсутствуют.
+- Prometheus и exporters слушают только loopback; Alertmanager отсутствует, но Telegram-нотификатор доставляет firing/recovery, пока живы VM и сеть. Полный отказ VM снаружи не наблюдается.
 - Бюджетный алерт не останавливает ресурсы; контроль ручной.

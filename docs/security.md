@@ -81,11 +81,11 @@
 - Security Groups: проверено — ingress только 22 из доверенного CIDR и 6432 из app-подсети; egress 443/53/123; публичных 80/443/5432/8000 нет.
 - OS: Ubuntu 24.04 LTS, отдельный системный пользователь `leadguard`, systemd-hardening, Nginx/API/PostgreSQL только на loopback.
 - IAM: доступ по OAuth-пользователю с ограниченными правами на folder; отдельные сервисные аккаунты для VM/функций/publisher **не создавались**.
-- Lockbox/KMS: **не настроены**; секреты сгенерированы на VM и лежат в `/etc/leadguard/leadguard.env` (root:leadguard 0640) и `/root/leadguard-migrate.dsn` (0600).
+- Lockbox/KMS: **не настроены**; секреты сгенерированы на VM и лежат в `/etc/leadguard/leadguard.env` (root:leadguard 0640), `/etc/leadguard/alerting.env` (root:leadguard 0640) и `/root/leadguard-migrate.dsn` (0600).
 - Audit Trails, Security Deck: **не подключены**.
 - TLS БД: **не настроен** — локальный PostgreSQL слушает loopback без TLS; порт 6432 зарезервирован под будущий managed-контур.
 - Cloud Backup: **не настроен**; работает ежедневный локальный `pg_dump` на той же VM (`/var/backups/leadguard`, root-only, 14 дней), плюс ручной backup/restore-скрипт. Off-site копия отсутствует.
-- Мониторинг: Prometheus `127.0.0.1:9090`, node_exporter `127.0.0.1:9100`, blackbox_exporter `127.0.0.1:9115`. Наружу не публикуются, доступ — через SSH-туннель. Alertmanager и внешняя доставка алертов отсутствуют: срабатывание видно только в локальном UI/API, поэтому алерт не заменяет дежурного.
+- Мониторинг: Prometheus `127.0.0.1:9090`, node_exporter `127.0.0.1:9100`, blackbox_exporter `127.0.0.1:9115`. Наружу не публикуются, доступ — через SSH-туннель. Alertmanager не устанавливался: `leadguard-alerts.service` опрашивает локальный Prometheus API и отправляет одно сообщение на переход firing/recovery в Telegram (`api.telegram.org`). Это внешний канал, поэтому в сообщения уходят только имена алертов, severity и текст аннотаций; секреты и данные заявок не отправляются. Недоставленное сообщение повторяется на следующем опросе; состояние — `/var/lib/leadguard/telegram-alerts.json` (0600). Токен бота лежит только в `/etc/leadguard/alerting.env` (0640 root:leadguard), в Git и журнал не попадает. Полный отказ VM/сети по-прежнему некому заметить снаружи: это ограничение, а не замена дежурного.
 - Релизы: только `scripts/deploy.sh` из `/srv/leadguard.git`; `SMOKE_PASSWORD` обязателен, миграции идут отдельной ролью `leadguard_migrate`, приложение DDL не имеет.
 - UFW/Fail2ban: **не настраивались**; входящий доступ ограничен security group.
 

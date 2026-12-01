@@ -12,6 +12,7 @@ ExecStart=/usr/local/sbin/leadguard-backup.sh
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
-# Fail loudly in the journal; external alert delivery is not configured.
+# Fail loudly in the journal. The Prometheus alert notifier reports failures
+# that it can observe; a dump failure itself is only visible in the journal.
 StandardOutput=journal
 StandardError=journal

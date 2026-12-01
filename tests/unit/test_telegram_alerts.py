@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from app.modules.notifications.telegram import (
     NotifierState,
     TelegramClient,
     TelegramError,
+    _TokenRedactionFilter,
+    configure_logging,
     format_baseline,
     format_firing,
     format_recovery,
@@ -260,3 +263,26 @@ def test_network_error_does_not_leak_token() -> None:
 
     assert "secret-token" not in str(error.value)
     assert "ConnectError" in str(error.value)
+
+
+def test_configure_logging_quiets_request_url_loggers() -> None:
+    configure_logging()
+
+    assert logging.getLogger("httpx").level == logging.WARNING
+    assert logging.getLogger("httpcore").level == logging.WARNING
+
+
+def test_token_is_redacted_from_log_records() -> None:
+    record = logging.LogRecord(
+        name="httpx",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="HTTP Request: POST https://149.154.167.220/bot123456:secret-token-value-1234567890/sendMessage",
+        args=(),
+        exc_info=None,
+    )
+
+    assert _TokenRedactionFilter().filter(record) is True
+    assert "secret-token-value-1234567890" not in record.getMessage()
+    assert "bot<redacted>" in record.getMessage()

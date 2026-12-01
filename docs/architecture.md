@@ -216,7 +216,7 @@ flowchart LR
 
 ## 9. Развёртывание
 
-Локально: Python venv, PostgreSQL (Docker для разработки), uvicorn, эмуляторы. Docker не используется для учебного развёртывания в облаке (ограничение плана). Фактически в облаке: Ubuntu 24.04 VM, venv, локальный PostgreSQL 16, Nginx на loopback, пять systemd-сервисов, Terraform. Managed PostgreSQL, Object Storage, Functions/Monion/Lockbox не создавались. См. `infrastructure/` и `docs/deployment.md`.
+Локально: Python venv, PostgreSQL (Docker для разработки), uvicorn, эмуляторы. Docker не используется для учебного развёртывания в облаке (ограничение плана). Фактически в облаке: Ubuntu 24.04 VM, venv, локальный PostgreSQL 16, Nginx на loopback, шесть systemd-сервисов, Terraform. Managed PostgreSQL, Object Storage, Functions/Monion/Lockbox не создавались. См. `infrastructure/` и `docs/deployment.md`.
 
 ## 10. Ограничения
 
