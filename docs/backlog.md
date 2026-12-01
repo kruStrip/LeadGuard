@@ -25,7 +25,7 @@
 | LG-B-05 | RBAC и tenant isolation | F06 | DONE | `permissions.py`, `test_tenant.py` (7) |
 | LG-B-06 | Seed 3 компании/5 источников/1000 заявок | F01 | DONE | `app/seed.py`, `var/seed-summary.json` |
 | LG-B-07 | CI: ruff, mypy, pytest | все | DONE (локально) | `.github/workflows/ci.yml`; GitHub Actions не запускался |
-| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 174 passed (VM, `62a6674`) |
+| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 189 passed (VM, `316ab45`) |
 
 ## Инкремент C — вертикальный срез (этапы 3–4)
 
@@ -89,7 +89,7 @@
 
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
-| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 189 passed локально на ревизии с Telegram-нотификатором; 174 passed на VM (`62a6674`); p95 180.8 ms; failure drill PASS |
+| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 189 passed на VM (`316ab45`) и локально; p95 180.8 ms; failure drill PASS |
 | LG-H-02 | Матрица F/N с фактическими результатами | все | DONE | `docs/acceptance.md`, evidence |
 | LG-H-03 | README, API, runbooks, презентация | все | DONE | docs suite, `presentation.md` |
 | LG-H-04 | Демо-сценарий и резервная запись | F10 | DONE (сценарий/план) | `docs/demo.md`; запись не приложена |
@@ -117,4 +117,4 @@
 | H | 4 | 0 | 0 |
 | I | 1 | 0 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest локально на текущей ревизии — 189 passed, на VM `62a6674` — 174 passed, ранее на `85ac036` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, off-site backup, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH/TLS остаются `BLOCKED`/`NOT RUN`, а не выполненными пунктами.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `62a6674` — 174 passed, ранее на `85ac036` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, off-site backup, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH/TLS остаются `BLOCKED`/`NOT RUN`, а не выполненными пунктами.

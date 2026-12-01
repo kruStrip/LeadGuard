@@ -2,8 +2,8 @@
 
 **Дата:** 2026-12-01
 **Окружение (локально):** Linux, Python 3.14.0, PostgreSQL 17.12 (Docker `leadguard-pg`, `127.0.0.1:55432`), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1, Terraform 1.9.8 (локальная проверка IaC).
-**Окружение (облако):** Ubuntu 24.04.5, Python 3.12.3, PostgreSQL 16.15, ревизия `85ac036`.
-**Ревизия:** `85ac036` на облачной VM; локальный снимок тестов относился к более раннему дереву.
+**Окружение (облако):** Ubuntu 24.04.5, Python 3.12.3, PostgreSQL 16.15, ревизия `316ab45`.
+**Ревизия:** `316ab45` на облачной VM (Telegram-нотификатор и redaction логов); локальный прогон на том же дереве.
 **Секреты:** в отчёт не включены; тестовые значения синтетические.
 
 ## 1. Качество кода
@@ -43,6 +43,14 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 174 passed, 1 warning in 103.49s (0:01:43)
 ```
 
+Текущая ревизия `316ab45` с Telegram-нотификатором прогнана на той же VM против временной БД `leadguard_test`:
+
+```text
+$ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
+    .venv/bin/python -m pytest -o addopts="--strict-markers" -q
+189 passed, 1 warning in 103.31s (0:01:43)
+```
+
 Прогон использовал временную БД `leadguard_test` (создана и удалена в ходе проверки) и не загружал production-env: боевая БД и токены не задействованы.
 
 Предупреждение: `StarletteDeprecationWarning` про `httpx` в `starlette.testclient`; не является ошибкой. Новые тесты: `test_readiness` (метрики из общей БД) и `test_reconciliation_skips_when_no_crm_is_configured`.
@@ -74,7 +82,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 | `tests/e2e/test_web.py` | 22 |
 | **Итого** | **189** |
 
-Таблица соответствует текущей ревизии с Telegram-нотификатором; локально эти 189 тестов пройдены за 79.21 с. На VM ревизия `62a6674` дала 174 теста за 103.49 с, ранее на `85ac036` без amoCRM-контракта — 150 за 88.26 с.
+Таблица соответствует текущей ревизии `316ab45`; на VM эти 189 тестов пройдены за 103.31 с, локально — за 79.21 с. Ранее на `62a6674` с amoCRM было 174 теста (103.49 с), на `85ac036` без amoCRM — 150 (88.26 с).
 
 ## 3. Terraform
 
@@ -154,7 +162,7 @@ mean_ms: 110.2
 | N03 | PASS (drill) | readiness 503 через ~100 мс; алерты firing ≤95 с (DB) и ~3 мин (API); RTO 1 с на 532 KB |
 | N04 | PASS (локально) | security-тесты, синтетика, ревизия |
 | N05 | PASS | бюджет 3 999 ₽ (Active, 80%/100%), потребление 12,23 ₽ покрыто скидкой (−12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽ |
-| O1 | PASS | pytest на VM, ревизия `62a6674`: 174 passed (103.49 с), временная БД удалена |
+| O1 | PASS | pytest на VM, ревизия `316ab45`: 189 passed (103.31 с), временная БД удалена |
 
 ## 8. Ограничения и следующий прогон
 
@@ -418,3 +426,35 @@ GET /api/v4/leads/16828203/notes  → 200, 1 note
 - Вебхуки, OAuth-refresh, лимиты высоких нагрузок и поведение production-аккаунта: не проверялись.
 - Вторая CRM: не подключалась.
 - Токен и платёжные/персональные данные в Git и отчёт не попадают.
+
+## 11. Telegram-алерты (2026-12-01)
+
+Alertmanager не устанавливался. Вместо него `leadguard-alerts.service` каждые 30 с читает `http://127.0.0.1:9090/api/v1/alerts` и отправляет одно сообщение на переход `firing` → `recovery`. Состояние хранится в `/var/lib/leadguard/telegram-alerts.json` (0600, `leadguard:leadguard`); сообщение повторяется на следующем опросе, пока Telegram не подтвердит `ok=true`.
+
+```text
+$ systemctl is-enabled leadguard-alerts && systemctl is-active leadguard-alerts
+enabled
+active
+$ sudo stat -c '%a %U:%G %n' /etc/leadguard/alerting.env /var/lib/leadguard/telegram-alerts.json
+640 root:leadguard /etc/leadguard/alerting.env
+600 leadguard:leadguard /var/lib/leadguard/telegram-alerts.json
+$ sudo journalctl -u leadguard-alerts -n 3 --no-pager
+... INFO leadguard.telegram_alerts: checked 2 alerts, sent 0 messages
+```
+
+Фактическая доставка:
+
+- тестовое сообщение — Telegram API вернул `ok: true`, `message_id: 2`;
+- baseline при первом запуске — одно сообщение со списком активных firing-алертов;
+- состояние содержит `LeadGuardCheckStale` и `LeadGuardOpenSev1Incident`;
+- после последующих опросов — `sent 0 messages`, то есть повторной отправки без смены состояния нет.
+
+Особенность сети: DNS-адрес `api.telegram.org` (`149.154.166.110`) с этой VM не отвечает, рабочий edge-адрес — `149.154.167.220`. Клиент соединяется с закреплённым IP, но отправляет `Host: api.telegram.org` и SNI, поэтому TLS-проверка остаётся включённой. Адрес задаётся `TELEGRAM_API_IP` и может измениться у Telegram.
+
+Логи: `httpx`/`httpcore` переведены в `WARNING`, а фильтр вырезает шаблон `bot<digits>:<secret>` из любого сообщения. Проверено журналом после перезапуска: строк `HTTP Request ... bot...` нет. Токен хранится только в `/etc/leadguard/alerting.env`; в Git его нет.
+
+### Что этот раздел не подтверждает
+
+- Полный отказ VM, диска или сети: нотификатор живёт на той же VM и не сможет сообщить о собственной недоступности; внешнего наблюдателя нет.
+- Гарантию exactly-once: доставка at-least-once, возможен повтор после сбоя между ответом Telegram и записью состояния.
+- Windows/Linux-агент, SMS и другие каналы: не настраивались.

@@ -114,7 +114,7 @@ curl -fsS -b cookies.txt http://127.0.0.1:8000/api/v1/monitoring/status
 | Секрет источника | кнопка ротации в UI/API; старый секрет перестаёт приниматься; обновить источник |
 | Пароль БД | сменить в Lockbox, обновить DSN, перезапустить API и воркеры; проверить readiness |
 | S3-ключи | ротация service account, обновить env, проверить загрузку/скачивание |
-| `TELEGRAM_BOT_TOKEN` | перевыпустить в BotFather, заменить только в `/etc/leadguard/alerting.env`, `systemctl restart leadguard-alerts`, отправить `--test-message`; старый токен отозвать |
+| `TELEGRAM_BOT_TOKEN` | перевыпустить в BotFather, затем `sudo /opt/leadguard/scripts/set_telegram_token.sh` (ввод скрыт, файл обновляется атомарно, сервис перезапускается, уходит тестовое сообщение); старый токен отозвать |
 
 Секреты никогда не печатать в терминал на защите и не прикладывать к тикетам.
 

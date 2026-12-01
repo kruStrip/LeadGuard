@@ -120,7 +120,7 @@
 - Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
 - Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и шестью systemd-сервисами. Smoke test, load test (p95 180.8 мс) и restore drill пройдены; pytest — 189 passed локально и 174 passed на VM (`62a6674`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Не развёрнуты: managed PostgreSQL, Object Storage, Cloud Function, DataLens/Monium/Lockbox; публичный TLS/AutoSSH не заявляются, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и шестью systemd-сервисами. Smoke test, load test (p95 180.8 мс) и restore drill пройдены; pytest — 189 passed локально и 189 passed на VM (`316ab45`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Не развёрнуты: managed PostgreSQL, Object Storage, Cloud Function, DataLens/Monium/Lockbox; публичный TLS/AutoSSH не заявляются, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет.
 
 ---
 
@@ -157,7 +157,7 @@
 
 - `ruff` — PASS;
 - `mypy` — 73 файла, PASS;
-- `pytest` локально на текущей ревизии — **189 passed**, 1 warning, 79.21 s; на облачной VM (`62a6674`) — 174 passed, 103.49 s;
+- `pytest` локально на текущей ревизии — **189 passed**, 1 warning, 79.21 s; на облачной VM (`316ab45`) — **189 passed**, 103.31 s (на `62a6674` было 174);
 - restore drill — PASS, контрольные count и SHA-256 совпали, RTO 1 с;
 - load test на VM — 200/200 ok, p95 **180.8 мс**, 85.88 rps;
 - автоматический backup — артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`);
@@ -188,7 +188,7 @@
 
 - рабочий продукт локально и на закрытой облачной VM;
 - честные границы;
-- воспроизводимые тесты — 189 passed локально, 174 passed на VM (`62a6674`);
+- воспроизводимые тесты — 189 passed локально и на VM (`316ab45`);
 - инфраструктура развёрнута: мониторинг, backup, контролируемые релизы;
 - managed-контур, публичный TLS и реальная CRM — следующие шаги, а не выданное за факт.
 

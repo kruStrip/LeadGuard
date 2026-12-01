@@ -60,10 +60,10 @@ $ .venv/bin/python -m pytest
 ```text
 $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
     .venv/bin/python -m pytest -o addopts="--strict-markers" -q
-174 passed, 1 warning in 103.49s (0:01:43)
+189 passed, 1 warning in 103.31s (0:01:43)
 ```
 
-Ранее на `85ac036` без amoCRM-контракта тот же набор проходил как 150 passed за 88.26 с.
+Ранее на `85ac036` без amoCRM-контракта тот же набор проходил как 150 passed за 88.26 с; на `62a6674` с amoCRM — 174 passed.
 
 Единственное предупреждение — deprecation от `starlette.testclient` про `httpx`; на результат не влияет.
 

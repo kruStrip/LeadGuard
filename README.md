@@ -118,7 +118,7 @@ Seed создаёт 3 компании, 9 пользователей, 5 исто
 .venv/bin/python -m pytest
 ```
 
-Фактический результат текущей ревизии: **189 passed, 1 warning in 79.21s** локально (Python 3.14); на облачной VM (Python 3.12.3, ревизия `62a6674`, временная тестовая БД) — 174 passed за 103.49 с, на `b09fb7d` локально — 174 passed. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
+Фактический результат текущей ревизии: **189 passed, 1 warning** локально за 79.21 с (Python 3.14) и на облачной VM за 103.31 с (Python 3.12.3, ревизия `316ab45`, временная тестовая БД); на `b09fb7d` локально — 174 passed, на `62a6674` на VM — 174 passed. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
 
 ## Структура репозитория
 
