@@ -1,6 +1,6 @@
 # LeadGuard — безопасность, RBAC и модель угроз
 
-**Статус:** прикладные меры реализуются; облачные меры (IAM, Lockbox, Audit Trails, Security Groups) — PLANNED до фактического развёртывания. Документ не является юридическим заключением.
+**Статус:** прикладные меры реализованы и проверены; облачные меры проверены частично (security group, loopback-bind, systemd-hardening). IAM-сервисные аккаунты, Lockbox, Audit Trails, TLS БД и Cloud Backup не настроены. Документ не является юридическим заключением.
 
 ## 1. Принципы
 
@@ -76,15 +76,16 @@
 - Rate limiting: логин и ingest через `core/ratelimit.py` (in-memory для одного процесса; для нескольких процессов — Redis/БД, PLANNED).
 - CSP, X-Frame-Options, nosniff, Referrer-Policy в middleware.
 
-## 6. Облачные меры (PLANNED, требуют проверки)
+## 6. Облачные меры (фактически проверено / не настроено)
 
-- IAM: отдельные сервисные аккаунты для VM, функций, publisher; минимальные роли; MFA владельца.
-- Security Groups: SSH только allowlist, БД только из app-subnet, нет входящего интернета.
-- Lockbox/KMS: секреты приложения и CRM; ротация.
-- Audit Trails, Security Deck: контроль конфигурации.
-- TLS БД с проверкой CA и имени; Nginx только loopback.
-- Cloud Backup: ежедневно; проверка восстановления.
-- OS: обновления, UFW, Fail2ban по совместимости, отдельный пользователь приложения, sync time.
+- Security Groups: проверено — ingress только 22 из доверенного CIDR и 6432 из app-подсети; egress 443/53/123; публичных 80/443/5432/8000 нет.
+- OS: Ubuntu 24.04 LTS, отдельный системный пользователь `leadguard`, systemd-hardening, Nginx/API/PostgreSQL только на loopback.
+- IAM: доступ по OAuth-пользователю с ограниченными правами на folder; отдельные сервисные аккаунты для VM/функций/publisher **не создавались**.
+- Lockbox/KMS: **не настроены**; секреты сгенерированы на VM и лежат в `/etc/leadguard/leadguard.env` (root:leadguard 0640) и `/root/leadguard-migrate.dsn` (0600).
+- Audit Trails, Security Deck: **не подключены**.
+- TLS БД: **не настроен** — локальный PostgreSQL слушает loopback без TLS; порт 6432 зарезервирован под будущий managed-контур.
+- Cloud Backup: **не настроен**; есть только ручной локальный backup/restore-скрипт.
+- UFW/Fail2ban: **не настраивались**; входящий доступ ограничен security group.
 
 ## 7. 152-ФЗ и коммерческий контур
 

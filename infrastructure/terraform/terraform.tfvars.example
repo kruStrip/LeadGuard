@@ -8,6 +8,13 @@ zone = "ru-central1-a"
 allowed_ssh_cidrs = ["203.0.113.10/32"]
 ssh_public_key    = "ssh-ed25519 AAAA... replace-with-your-public-key"
 
+# Default 2026 folder quotas: 2 cores per zone, 20 GB HDD, 10 GB SSD.
+# network-hdd keeps the monthly bill under the 3 999 RUB ceiling.
+vm_cores     = 2
+vm_memory_gb = 4
+vm_disk_gb   = 20
+vm_disk_type = "network-hdd"
+
 enable_managed_postgres = false
 enable_object_storage   = false
 documents_bucket        = ""

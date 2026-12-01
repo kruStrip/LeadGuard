@@ -109,7 +109,7 @@ mean_ms: 110.2
 
 ## 6. Smoke test
 
-Приложение и эмулятор проверялись через E2E-тесты и локальный запуск; `scripts/smoke_test.py` рассчитан на работающий стенд и требует пароль. В рамках данного прогона E2E-набор (`tests/e2e/test_web.py`, 22 теста) покрывает health/UI/вход/страницы/CSRF. Отдельный smoke-прогон на облачном стенде — NOT RUN.
+Приложение и эмулятор проверялись через E2E-тесты и локальный запуск. Отдельный smoke-прогон на облачном стенде выполнен 2026-12-01 — результат в §9.
 
 ## 7. Матрица требований — итог
 
@@ -125,19 +125,96 @@ mean_ms: 110.2
 | F08 | PASS (локально), BLOCKED (Cloud Function) | checks 10; функция не развёрнута |
 | F09 | PASS (локально, deterministic), BLOCKED (DataLens) | agents 10 + analytics API; DataLens не подключён |
 | F10 | PASS (локально drill), BLOCKED (облако) | restore drill; AutoSSH/облако не проверены |
-| N01 | BLOCKED | IaC/конфиг готовы; публичный контур не развёрнут |
-| N02 | NOT RUN (облако), локально p95 157 мс | нужен согласованный стенд |
+| N01 | PASS (облачный стенд) | VM `fhm2662lthborus1eida`, 5 сервисов `active`, smoke PASS; публичный TLS не заявлен |
+| N02 | NOT RUN (облако), локально p95 157 мс | облачный load test не выполнялся |
 | N03 | NOT RUN/BLOCKED | нет управляемого отказа/облачной БД |
 | N04 | PASS (локально) | security-тесты, синтетика, ревизия |
-| N05 | BLOCKED | бюджет/ресурсы не согласованы, расходов нет |
+| N05 | PASS | бюджет 3 999 ₽, алерт активен, расход 1,82 ₽, грант 3 998 ₽ |
 
 ## 8. Ограничения и следующий прогон
 
-1. Выполнить `terraform plan`/`apply` после явного согласования; проверить порты/TLS/AutoSSH.
-2. Развернуть Cloud Function и проверить `database_external` при остановленной VM.
-3. Провести restore drill на managed PostgreSQL, зафиксировать RPO/RTO.
-4. Выполнить load test на целевом стенде, зафиксировать p95.
-5. Подключить реальную amoCRM после получения тестового аккаунта/документации.
-6. Снять фактические расходы и budget alerts.
+1. Выполнить облачный load test (`scripts/load_test.py`) и зафиксировать p95.
+2. Провести restore drill на облачном контуре (локальный PostgreSQL) и зафиксировать RPO/RTO; managed PostgreSQL не создавался.
+3. Развернуть Cloud Function и проверить `database_external` при остановленной VM.
+4. Подключить реальную amoCRM после получения тестового аккаунта/документации.
+5. Настроить AutoSSH и публичный TLS, если потребуется контур вне SSH-туннеля; в production-режиме нужен `APP_COOKIE_SECURE=true`.
+6. Контролировать остаток гранта (до 20.01.2027) и потребление.
 
 До выполнения этих пунктов соответствующие статусы остаются `BLOCKED`/`NOT RUN`; они не выдаются за PASS.
+
+## 9. Облачный контур (2026-12-01)
+
+### Ресурсы
+
+```text
+cloud     b1gvtmpvv0ajk9hqm57t
+folder    b1g1dkpiqk5a1e82n84t
+network   enpu48rcgkfaqqheh94h  leadguard-vpc 10.42.0.0/16
+subnet    e9b7c2h1rlhbt3s8k8tm  leadguard-app-a 10.42.10.0/24
+subnet    e9bo9g4adh7h153etta7  leadguard-db-a  10.42.20.0/24
+sg        enp7vuheoq7c254c6bfl  ingress 22/trusted, 6432/app-subnet; egress 443/53/123
+vm        fhm2662lthborus1eida  leadguard-app-a, RUNNING, ru-central1-a
+disk      fhml3nr285svuu7it4l9  network-hdd, 20 GB
+public ip 84.201.175.109
+```
+
+`terraform plan` до apply: `5 to add, 0 to change, 0 to destroy`. Первый запуск с 30 GB SSD завершился ошибкой квоты `network-ssd` (лимит 10 GiB на зону); после перехода на 20 GB HDD применены 5 ресурсов.
+
+### Квоты, которые ограничили конфигурацию
+
+```text
+compute.instanceCores.count.ru-central1-a   limit 2   usage 0
+compute.ssdDisks.size.ru-central1-a         limit 10 GiB
+compute.hddDisks.size.ru-central1-a         limit 20 GiB
+```
+
+### Проверки на VM
+
+```text
+Ubuntu 24.04.5 LTS, Python 3.12.3, PostgreSQL 16.15, Nginx 1.24.0
+systemctl is-active leadguard-api leadguard-publisher leadguard-delivery \
+  leadguard-reconcile leadguard-checks
+→ active active active active active
+
+health/live: 200
+health/ready: 200
+login: 200
+api/leads: 200
+web/app: 200
+metrics: 200
+SMOKE TEST PASSED
+
+ss -lntp:
+127.0.0.1:80    nginx
+127.0.0.1:8000  python (uvicorn)
+127.0.0.1:5432  postgres
+```
+
+Доступ с рабочей станции:
+
+```bash
+ssh -i <private-key> -N -L 18080:127.0.0.1:80 ubuntu@84.201.175.109
+curl -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/health/live
+→ 200
+```
+
+Публичные порты 80/443/5432/8000 не разрешены security group; попытки подключения извне не проходят. Внутри VM Nginx слушает только loopback (после `systemctl restart nginx`; одного `reload` было недостаточно, пока старый master держал `0.0.0.0:80`).
+
+### Расходы
+
+```text
+billing account  dn2cwej4nar2ejuuirsb (account-rigel-1469)
+budget           LeadGuard monthly limit 3999 RUB (dn2t01neai8evao3rvde), 80%/100%, Active
+consumption      1,82 ₽ за 30 дней (консоль, 2026-12-01)
+grant            3 998 ₽ / 4 000 ₽, до 20.01.2027
+estimate         2 994,85 ₽/мес при тарифах с НДС
+```
+
+Расчёт: 2 vCPU × 1,24 ₽/ч × 720 = 1 785,60 ₽; 4 GB × 0,33 ₽/GB·ч × 720 = 950,40 ₽; 20 GB HDD × 0,0048 ₽/GB·ч × 720 = 69,12 ₽; IP 0,26352 ₽/ч × 720 = 189,73 ₽.
+
+### Что этот прогон не подтверждает
+
+- Публичный TLS, домен, AutoSSH и production-режим (`APP_ENV=production`): не настроены.
+- Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, DataLens, Monium: не создавались.
+- Облачные load test, restore drill, RPO/RTO: не выполнялись.
+- Реальная amoCRM: недоступна.

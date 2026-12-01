@@ -18,9 +18,9 @@
 | 7 | Документы и автоматизация | DONE (локально) | storage adapter, quarantine, checks, Cloud Function-шаблон |
 | 8 | Наблюдаемость и BI | DONE (локально), BLOCKED (DataLens) | `/metrics`, алерты, дашборд, analytics API |
 | 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
-| 10 | Развёртывание в Yandex Cloud | BLOCKED | Terraform `fmt`/`validate`; `apply` не выполнялся |
-| 11 | Безопасность, восстановление, IaC | DONE (локально), BLOCKED (облако) | security-тесты, backup drill, hardening, Terraform |
-| 12 | Тестирование и приёмка | DONE (локально), BLOCKED (облако) | 148 passed; локальные load/restore PASS; matrix F/N в `acceptance.md` |
+| 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke test PASS; расходы 1,82 ₽ |
+| 11 | Безопасность, восстановление, IaC | DONE (локально), BLOCKED (облачный drill) | security-тесты, backup drill, hardening, Terraform |
+| 12 | Тестирование и приёмка | DONE (локально + cloud smoke), BLOCKED (облачные load/restore) | 148 passed; локальные load/restore PASS; matrix F/N в `acceptance.md` |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
 | 14 | Коммерческое развитие | NOT_APPLICABLE (вне обязательного объёма) | гипотезы и ограничения в `docs/presentation.md` |
 
@@ -145,15 +145,20 @@
 
 ## Этап 10 — развёртывание в Yandex Cloud
 
-**Статус:** BLOCKED.
+**Статус:** DONE (облачный контур развёрнут), кроме не перечисленных ниже проверок.
 
-- Terraform: VPC, две подсети, security group (SSH только из доверенных CIDR, 6432 только из app-подсети), VM, опциональные managed PostgreSQL и private Object Storage.
-- `terraform fmt -check` и `terraform validate` проходят локально (Terraform 1.9.8, провайдер Yandex 0.257.0).
-- `terraform apply` **не выполнялся**: запрет на создание платных ресурсов без явного согласования.
-- systemd-юниты `leadguard-api/-publisher/-delivery/-reconcile/-checks`, hardened Nginx на loopback подготовлены.
-- `scripts/deploy.sh` выполняет backup-check (если заданы DSN), установку, миграции, рестарт и smoke test.
+- Бюджет согласован: потолок 3 999 ₽/мес; создан алерт `LeadGuard monthly limit 3999 RUB` (80%/100%, активен).
+- Terraform apply выполнен 2026-12-01: VPC `enpu48rcgkfaqqheh94h`, подсети `e9b7c2h1rlhbt3s8k8tm` и `e9bo9g4adh7h153etta7`, SG `enp7vuheoq7c254c6bfl`, VM `fhm2662lthborus1eida`.
+- VM: Ubuntu 24.04 LTS, 2 vCPU / 4 GB / 20 GB network-HDD, публичный IP `84.201.175.109`.
+- Первый apply упал на квоте SSD (10 GiB/зона). Решение: HDD 20 GB, переменные `vm_disk_type`/`vm_disk_gb`; квота не запрашивалась.
+- Локально на VM: PostgreSQL 16.15 (127.0.0.1:5432), Nginx 1.24 (127.0.0.1:80), приложение 127.0.0.1:8000.
+- systemd-юниты `leadguard-api/-publisher/-delivery/-reconcile/-checks` — все `active`.
+- Миграции и seed выполнены; 1000 синтетических заявок.
+- `scripts/smoke_test.py`: health/live, health/ready, login, api/leads, web/app, metrics — 200, `SMOKE TEST PASSED`.
+- Доступ только через SSH-туннель на loopback; публичные 80/443/5432/8000 закрыты security group.
+- Фактические расходы: 1,82 ₽ за 30 дней, грант 3 998 ₽ из 4 000 ₽.
 
-**Блокер:** нет согласованного облачного бюджета/ресурсов и доступа к folder. До этого нельзя подтвердить публичный IP, TLS, AutoSSH, фактические RPO/RTO и расходы.
+**Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; облачные RPO/RTO, load test и restore drill не выполнены; Git-remote на VM не настроен.
 
 ## Этап 11 — безопасность, восстановление, IaC
 
@@ -167,11 +172,11 @@
 - `docs/backup-restore.md`, `docs/runbooks/restore.md`, `docs/security-hardening.md`.
 - Terraform не содержит секретов; state/tfvars исключены `.gitignore`.
 
-**Не выполнено:** restore drill на облачной managed PostgreSQL (нет кластера) — NOT RUN/BLOCKED; RPO/RTO облака не подтверждены.
+**Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED; restore drill на локальном PostgreSQL облачной VM также не выполнялся; RPO/RTO облака не подтверждены.
 
 ## Этап 12 — тестирование и приёмка
 
-**Статус:** DONE для локального контура; N02/N03/N05 и часть F10 — BLOCKED/NOT RUN.
+**Статус:** DONE для локального контура и cloud smoke; N02/N03 и часть F10 — BLOCKED/NOT RUN.
 
 Фактический прогон 2026-12-01:
 
@@ -216,9 +221,10 @@ scripts/load_test.py     → 200/200 ok, p95 157.3 ms, p99 191.4 ms, 72.78 rps, 
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — получить явное согласование бюджета/ресурсов, выполнить `terraform plan` с реальными (не коммитируемыми) tfvars, затем `apply`; проверить TLS, порты, AutoSSH, backup, RPO/RTO. До этого статус BLOCKED.
+1. **Yandex Cloud** — контур развёрнут; осталось проверить load test, restore drill, AutoSSH и мониторинг ресурсов. Публичный TLS/AutoSSH и production-режим (`APP_ENV=production`) не заявляются.
 2. **amoCRM** — получить тестовый аккаунт и документацию, подтвердить поля/лимиты/токены, включить контрактные тесты на реальном API. До этого статус BLOCKED; эмулятор не выдаётся за реальную CRM.
-3. **N02** — локальный прогон PASS; после развёртывания повторить `scripts/load_test.py` на согласованной конфигурации и зафиксировать p95 облака.
-4. **N03/F10** — локальный restore drill PASS; выполнить drill на облачной managed PostgreSQL и зафиксировать RPO/RTO.
-5. **N05** — подтвердить бюджет, включить уведомления, снять фактические расходы и теги.
+3. **N02** — локальный прогон PASS; повторить `scripts/load_test.py` на развёрнутой VM и зафиксировать p95.
+4. **N03/F10** — локальный restore drill PASS; выполнить drill на облачном контуре (локальный PostgreSQL) и зафиксировать RPO/RTO; managed PostgreSQL не создавался.
+5. **N05** — бюджет согласован, алерт активен, расходы сняты; далее контролировать остаток гранта (до 20.01.2027) и потребление.
 6. **Git** — история оформлена английскими коммитами; далее поддерживать атомарные коммиты и не добавлять секреты/`var/`.
+7. **GitHub Actions** — workflow не запускался на GitHub; проверен только локальный эквивалент.

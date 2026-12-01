@@ -1,5 +1,5 @@
 data "yandex_compute_image" "ubuntu" {
-  family = "ubuntu-2204-lts"
+  family = var.vm_image_family
 }
 
 resource "yandex_vpc_network" "main" {
@@ -79,7 +79,7 @@ resource "yandex_compute_instance" "app" {
     initialize_params {
       image_id = data.yandex_compute_image.ubuntu.image_id
       size     = var.vm_disk_gb
-      type     = "network-ssd"
+      type     = var.vm_disk_type
     }
   }
 
@@ -90,7 +90,7 @@ resource "yandex_compute_instance" "app" {
   }
 
   metadata = {
-    ssh-keys = "leadguard:${var.ssh_public_key}"
+    ssh-keys = "${var.vm_ssh_user}:${var.ssh_public_key}"
   }
 
   scheduling_policy {

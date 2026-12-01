@@ -65,10 +65,33 @@ variable "vm_memory_gb" {
   default     = 4
 }
 
+variable "vm_image_family" {
+  description = "Ubuntu image family. 24.04 LTS ships Python 3.12, which the application requires."
+  type        = string
+  default     = "ubuntu-2404-lts"
+}
+
+variable "vm_ssh_user" {
+  description = "Linux account that cloud-init receives the SSH key for. Ubuntu images ship with 'ubuntu'."
+  type        = string
+  default     = "ubuntu"
+}
+
 variable "vm_disk_gb" {
-  description = "Boot disk size in GB."
+  description = "Boot disk size in GB. Default account quotas allow 20 GB HDD or 10 GB SSD per zone."
   type        = number
-  default     = 30
+  default     = 20
+}
+
+variable "vm_disk_type" {
+  description = "Boot disk type: network-hdd (cheaper, default) or network-ssd."
+  type        = string
+  default     = "network-hdd"
+
+  validation {
+    condition     = contains(["network-hdd", "network-ssd"], var.vm_disk_type)
+    error_message = "vm_disk_type must be either network-hdd or network-ssd."
+  }
 }
 
 variable "enable_managed_postgres" {

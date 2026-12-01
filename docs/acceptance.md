@@ -1,7 +1,7 @@
 # LeadGuard — приёмка и протокол результатов
 
 **Правило:** статус PASS ставится только после фактического выполнения. Неподтверждённое — PENDING/BLOCKED/NOT RUN. Артефакты — в `docs/evidence/` и CI-логах, без секретов.
-**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд. **Облако:** не развёрнуто.
+**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL 16.15, Nginx на loopback и пятью systemd-сервисами; smoke test PASS. Публичный TLS и production-режим не заявляются.
 
 ## 1. Матрица F01–F10, N01–N05
 
@@ -16,12 +16,12 @@
 | F07 | Документы и версии | `pytest tests/integration/test_documents.py` | 9 PASS; quarantine, hash, права, подмена отклонена | PASS (локально) |
 | F08 | Автономные проверки и инциденты | `pytest tests/integration/test_checks.py`; функция | 10 PASS; fingerprint/дедупликация; Cloud Function **не развёрнута** | PASS (локально), BLOCKED (облако) |
 | F09 | BI + 5 агентов | `pytest tests/unit/test_agents.py`; analytics API | 10 PASS; 5 ролей, read-only tools; DataLens **не подключён** | PASS (локально, deterministic), BLOCKED (DataLens) |
-| F10 | SSH/AutoSSH, восстановление | `docs/runbooks/restore.md`, `scripts/backup_check.sh` | Локальный restore drill PASS, count совпали; AutoSSH/облако не проверены | PASS (локально), BLOCKED (облако) |
-| N01 | Закрытый контур, TLS | Конфигурация Nginx/SG + проверка портов | Конфиг loopback/private готов; стенд не развёрнут, TLS не проверен | BLOCKED |
-| N02 | p95 поиска ≤2 с, 10 пользователей | `scripts/load_test.py` | Локально: 200 запросов, 10 конкурентных, p95 **157.3 мс**, 0 ошибок; облако не проверено | PASS (локально), NOT RUN (облако) |
+| F10 | SSH/AutoSSH, восстановление | `docs/runbooks/restore.md`, `scripts/backup_check.sh` | SSH к VM работает; AutoSSH и restore drill на облачной VM не выполнялись; локальный drill PASS | PASS (локально), BLOCKED (облако) |
+| N01 | Закрытый контур, TLS | Конфигурация Nginx/SG + проверка портов | VM развёрнута; Nginx/API/PostgreSQL слушают только loopback, публичные 80/443/5432/8000 закрыты SG; доступ через SSH-туннель, TLS не проверен | PASS (облачный стенд, без публичного TLS) |
+| N02 | p95 поиска ≤2 с, 10 пользователей | `scripts/load_test.py` | Локально: 200 запросов, 10 конкурентных, p95 **157.3 мс**, 0 ошибок; на облачном стенде не прогонялся | PASS (локально), NOT RUN (облако) |
 | N03 | Обнаружение сбоя БД ≤10 мин; RPO/RTO | freshness + restore-протокол | Механизмы есть; управляемый отказ и облачные RPO/RTO не измерены | NOT RUN/BLOCKED |
 | N04 | Синтетика, минимальные права, маскирование | security-тесты, ревизия | Синтетические данные, RBAC/маскирование, негативные тесты PASS | PASS (локально) |
-| N05 | Бюджет/теги/лимиты | `docs/costs.md` | IaC-метки/лимиты есть; бюджет не согласован, платных ресурсов 0 | BLOCKED |
+| N05 | Бюджет/теги/лимиты | `docs/costs.md` | Потолок 3 999 ₽; алерт `LeadGuard monthly limit 3999 RUB` активен (80%/100%); потребление 1,82 ₽, грант 3 998 ₽; расчёт ≈ 2 995 ₽/мес; метки/лимиты в IaC | PASS |
 
 ## 2. Критические аварийные сценарии
 
@@ -58,16 +58,20 @@ terraform fmt -check -recursive infrastructure/terraform → exit 0
 terraform validate                                    → Success! The configuration is valid.
 backup_check.sh (локально)                            → RESTORE VERIFIED: critical row counts match
 load_test.py (локально)                               → p95 157.3 ms, 200/200 ok
+smoke_test.py (облачная VM)                           → health/live, health/ready, login, api/leads, web/app, metrics = 200
 ```
+
+На облачной VM пять systemd-юнитов `active`; PostgreSQL, Nginx и API слушают только loopback.
 
 ## 4. Что именно не подтверждено
 
 | Пункт | Почему | Как закрыть |
 |---|---|---|
-| Облачный контур | `apply` не выполнялся, платные ресурсы запрещены без согласования | Согласовать бюджет, выполнить plan/apply, проверить порты/TLS |
+| Облачный контур | Развёрнут 2026-12-01 (VM + локальный PostgreSQL), но публичный TLS, AutoSSH и production-режим не настроены | Согласовать домен/TLS, включить `APP_COOKIE_SECURE=true`, настроить AutoSSH |
 | Cloud Function | Не развёрнута | Создать функцию/триггер, проверить `database_external` при остановленной VM |
-| Managed PostgreSQL RPO/RTO | Нет кластера/бэкапов | Развернуть, выполнить restore drill, измерить |
-| N02 в облаке | Нет стенда | Прогнать load test на согласованной конфигурации |
+| Managed PostgreSQL RPO/RTO | Кластер не создавался; база локальная, управляемых backup нет | Согласовать managed PostgreSQL, выполнить restore drill, измерить |
+| N02 в облаке | Стенд есть, load test на нём не прогонялся | Прогнать `scripts/load_test.py` через SSH-туннель и зафиксировать p95 |
+| Restore drill в облаке | Локальный drill PASS; на VM не выполнялся | Снять dump, восстановить в отдельную БД, сравнить count/SHA-256, зафиксировать RPO/RTO |
 | Реальная amoCRM | Нет тестового аккаунта/документации | Получить доступ, подтвердить поля/лимиты/токены, добавить contract-тесты |
 | DataLens/Monium/Lockbox | Нет доступа/ресурсов | Подключить после согласования |
 | Antivirus | Не реализован | Внедрить сканер для коммерческого контура |

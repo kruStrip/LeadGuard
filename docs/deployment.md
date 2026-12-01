@@ -1,89 +1,107 @@
 # LeadGuard — развёртывание
 
-Документ описывает целевой учебный контур в Yandex Cloud и порядок контролируемого релиза. **Ни один шаг, создающий платные ресурсы, не выполняется автоматически.** `terraform apply`, создание кластера PostgreSQL, bucket, Cloud Function и VM требуют явного согласования бюджета.
+Документ описывает **фактически развёрнутый** учебный контур в Yandex Cloud (2026-12-01) и порядок контролируемого релиза. Создание платных ресурсов — только после явного согласования бюджета; текущий потолок — 3 999 ₽/мес (см. `docs/costs.md`).
 
-## 1. Целевая схема
+## 1. Фактическая схема
 
 ```text
 Администратор
-  │ SSH / AutoSSH (только доверенные CIDR)
+  │ SSH (только 144.31.166.32/32) + локальный порт-форвард
   ▼
 Yandex Cloud VPC 10.42.0.0/16
   ├── app-подсеть 10.42.10.0/24
-  │     └── VM Ubuntu 22.04, 2 vCPU / 4 GB / 30 GB SSD
+  │     └── VM leadguard-app-a (fhm2662lthborus1eida)
+  │           Ubuntu 24.04 LTS, 2 vCPU / 4 GB / 20 GB HDD
   │           ├── Nginx 127.0.0.1:80
   │           ├── leadguard-api 127.0.0.1:8000
   │           ├── publisher / delivery / reconcile / checks
-  │           └── локальный агент метрик
+  │           └── локальный PostgreSQL 16.15 127.0.0.1:5432
   └── db-подсеть 10.42.20.0/24
-        └── Managed PostgreSQL 17 (PRIVATE), TLS 6432
-              └── при необходимости private Object Storage bucket
+        └── резерв под managed PostgreSQL; сейчас не используется
 ```
 
-Публичных портов 80/443/6432 нет. Доступ к кабинету — через SSH/AutoSSH-туннель на loopback. Для публичного коммерческого контура потребуется отдельный TLS-контур и правовая оценка; в учебном он не заявляется.
+- Публичный IP `84.201.175.109` нужен только для SSH и туннеля.
+- Порты 80/443/8000/5432 наружу не открыты; security group разрешает ingress только 22 с доверенного CIDR и 6432 из app-подсети.
+- Egress ограничен 443/TCP, 53/UDP, 123/UDP. Поэтому apt на VM переведён на HTTPS-зеркала — это не ослабление, а следствие политики.
+- Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, Monium, DataLens не создавались.
 
 ## 2. Предварительные условия
 
-- Согласованный бюджет и период жизни ресурсов.
-- `yc` CLI с доступом к folder, Terraform 1.9.x.
-- Доменное имя или согласованный loopback-сценарий; TLS-сертификат для публичного контура.
-- Пара SSH-ключей; приватный ключ хранится вне репозитория.
-- Секреты (БД, S3, metrics, AI) — в Lockbox или `/etc/leadguard/leadguard.env` с правами `0640 root:leadguard`.
-- Отдельные SQL-роли: миграции, приложение, внешняя проверка. Не использовать суперпользователя.
+- Согласованный бюджет и период жизни ресурсов (сейчас 3 999 ₽/мес).
+- `yc` CLI с доступом к folder, Terraform ≥ 1.7, провайдер `yandex-cloud/yandex`.
+- Пара SSH-ключей; приватный ключ вне репозитория.
+- Понимание, что бюджетное уведомление — алерт, а не hard cap.
 
 ## 3. Terraform
 
 ```bash
 cd infrastructure/terraform
-cp terraform.tfvars.example terraform.tfvars
-# заполнить cloud_id, folder_id, allowed_ssh_cidrs, ssh_public_key
+cp terraform.tfvars.example terraform.tfvars   # заполнить локально, не коммитить
 terraform init
 terraform fmt -check
 terraform validate
 terraform plan -out=plan.tfplan
 # СТОП: apply только после явного согласования
-# terraform apply plan.tfplan
+terraform apply plan.tfplan
 ```
 
-По умолчанию:
+Фактические параметры (`terraform.tfvars`, не в Git):
 
-- `enable_managed_postgres = false`;
-- `enable_object_storage = false`;
-- SSH открыт только на указанные CIDR, `0.0.0.0/0` запрещён validation;
-- PostgreSQL принимает 6432 только из app-подсети;
-- bucket private, версионирование включено, `max_size = 1 GiB`;
-- ко всем ресурсам применяются FinOps-метки.
+- `cloud_id`, `folder_id`, `zone = "ru-central1-a"`;
+- `allowed_ssh_cidrs = ["<trusted-ip>/32"]`;
+- `ssh_public_key` — публичный ключ администратора;
+- `vm_cores = 2`, `vm_memory_gb = 4`;
+- `vm_disk_gb = 20`, `vm_disk_type = "network-hdd"`;
+- `vm_image_family = "ubuntu-2404-lts"`;
+- `vm_ssh_user = "ubuntu"`;
+- `enable_managed_postgres = false`, `enable_object_storage = false`.
 
-`terraform.tfvars`, state, plan-файлы и приватные ключи исключены `.gitignore`. Реальный `apply` в этом репозитории **не выполнялся**.
+Квоты folder по умолчанию: 2 ядра в зоне, 10 GiB SSD, 20 GiB HDD. Поэтому 30 GB SSD не создаётся; HDD 20 GB дешевле и достаточен. Если нужен SSD, сначала уменьшить диск до ≤10 GB или запросить квоту.
 
 ### Что проверить после apply
 
 ```bash
 terraform output app_public_ip
 terraform output app_private_ip
-terraform output postgres_cluster_id
-terraform output documents_bucket
+terraform output postgres_cluster_id   # null
+terraform output documents_bucket      # null
 ```
 
-Записать фактические значения в защищённый операционный журнал, не в Git.
+Фактические значения записывать в защищённый операционный журнал, не в Git. State и plan-файлы остаются локальными.
 
 ## 4. Подготовка VM
 
+Фактически использованы Ubuntu 24.04 LTS (Python 3.12) и системный пользователь `ubuntu`. Отдельный пользователь `leadguard` создан для приложения.
+
 ```bash
-sudo adduser --system --group --home /opt/leadguard leadguard
+sudo adduser --system --group --home /opt/leadguard --shell /bin/bash leadguard
 sudo mkdir -p /opt/leadguard /etc/leadguard /var/lib/leadguard/storage /var/log/leadguard
 sudo chown -R leadguard:leadguard /opt/leadguard /var/lib/leadguard /var/log/leadguard
+sudo chown root:leadguard /etc/leadguard
 sudo chmod 0750 /etc/leadguard
 ```
 
-Установить Python 3.12+, PostgreSQL client (`pg_dump`, `pg_restore`, `psql`), Nginx, git.
+Пакеты:
 
 ```bash
-sudo -u leadguard git clone <repo-url> /opt/leadguard
-cd /opt/leadguard
-sudo -u leadguard python3 -m venv .venv
-sudo -u leadguard .venv/bin/pip install -e .
+sudo sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources
+sudo apt-get update
+sudo apt-get install -y postgresql nginx python3.12-venv python3-pip git rsync curl ca-certificates
 ```
+
+Код на VM в этой поставке скопирован через `rsync`/`tar` с локальной машины, потому что удалённый Git-remote не настраивался:
+
+```bash
+tar -czf - --exclude=.venv --exclude='*.tfstate*' --exclude=.terraform \
+  --exclude=var --exclude=__pycache__ --exclude=.env -C <repo> . \
+  | ssh <admin>@<public-ip> 'sudo tar -xz -C /opt/leadguard'
+sudo chown -R leadguard:leadguard /opt/leadguard
+
+sudo -u leadguard -H python3 -m venv /opt/leadguard/.venv
+sudo -u leadguard -H /opt/leadguard/.venv/bin/pip install -e /opt/leadguard
+```
+
+`terraform.tfvars`, state, `.env` и приватные ключи в архив не попадают.
 
 ## 5. Конфигурация
 
@@ -94,50 +112,65 @@ sudo chmod 0640 /etc/leadguard/leadguard.env
 sudo editor /etc/leadguard/leadguard.env
 ```
 
-Обязательные production-условия (проверяются приложением при старте):
+Фактический режим — `APP_ENV=education`, потому что доступ идёт по HTTP через SSH-туннель на loopback. `APP_ENV=production` требует `APP_COOKIE_SECURE=true`, а Secure-cookie не работает по `http://127.0.0.1`; публичный TLS-контур не разворачивался и не заявляется.
 
-- `APP_ENV=production`;
-- `APP_SECRET_KEY` — не менее 32 символов, не dev-значение;
-- `APP_COOKIE_SECURE=true`;
+Обязательные условия текущего контура:
+
+- `APP_SECRET_KEY` — 64 случайных символа, не dev-значение;
 - `APP_ENABLE_DOCS=false`;
 - `DEMO_LAB_ENABLED=false`;
 - `CRM_EMULATOR_ENABLED=false`;
 - `METRICS_TOKEN` — длинный случайный, не dev-значение;
-- `DATABASE_URL` — PostgreSQL DSN с `sslmode=verify-full` и CA;
-- `STORAGE_BACKEND=s3` для облачных документов либо `local` с защищённым путём.
+- `DATABASE_URL` — DSN роли `leadguard_app` на `127.0.0.1:5432`;
+- `STORAGE_BACKEND=local`, `STORAGE_LOCAL_PATH=/var/lib/leadguard/storage`;
+- `AI_BACKEND=deterministic`, без внешних AI-ключей.
 
-Секреты не попадают в Git, логи, fixtures и скриншоты. Для Lockbox используйте `lockbox:`-ссылки, поддерживаемые резолвером; для systemd — `env:`-ссылки.
+Секреты генерируются на VM (`openssl rand -hex 32`) и не попадают в Git, логи и скриншоты.
 
 Проверка конфигурации:
 
 ```bash
-sudo -u leadguard env $(grep -v '^#' /etc/leadguard/leadguard.env | xargs) \
-  /opt/leadguard/.venv/bin/python -c 'from app.core.config import get_settings; get_settings().validate_runtime(); print("config ok")'
+sudo -u leadguard -H bash -c 'set -a; . /etc/leadguard/leadguard.env; set +a;
+  cd /opt/leadguard && .venv/bin/python -c "from app.core.config import get_settings; get_settings().validate_runtime(); print(\"config ok\")"'
 ```
 
 ## 6. База данных
 
-Создать БД и роли (пример; пароли — из Lockbox, не из репозитория):
+Локальный PostgreSQL 16 слушает только `127.0.0.1:5432`. Роли и БД создаются на VM; пароли — случайные, хранятся только в `/etc/leadguard/leadguard.env` и `/root/leadguard-migrate.dsn` (0600).
 
 ```sql
-CREATE ROLE leadguard_migrate LOGIN PASSWORD '<from-lockbox>';
-CREATE ROLE leadguard_app LOGIN PASSWORD '<from-lockbox>';
-CREATE ROLE leadguard_check LOGIN PASSWORD '<from-lockbox>';
+CREATE ROLE leadguard_migrate LOGIN PASSWORD '<generated>';
+CREATE ROLE leadguard_app LOGIN PASSWORD '<generated>';
+CREATE ROLE leadguard_check LOGIN PASSWORD '<generated>';
 CREATE DATABASE leadguard OWNER leadguard_migrate;
+
 GRANT CONNECT ON DATABASE leadguard TO leadguard_app, leadguard_check;
+ALTER SCHEMA public OWNER TO leadguard_migrate;
+GRANT USAGE ON SCHEMA public TO leadguard_app, leadguard_check;
+ALTER DEFAULT PRIVILEGES FOR ROLE leadguard_migrate IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO leadguard_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE leadguard_migrate IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO leadguard_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE leadguard_migrate IN SCHEMA public
+  GRANT SELECT ON TABLES TO leadguard_check;
 ```
 
-Приложению — `SELECT/INSERT/UPDATE/DELETE` на схему `public`; миграционной роли — владение схемой; проверке — только `SELECT 1` и `INSERT INTO checks`. Проверить, что DSN приложения не позволяет менять схему.
-
-Миграции:
+Миграции выполняются отдельной ролью и DSN, который не попадает в systemd-окружение:
 
 ```bash
-cd /opt/leadguard
-sudo -u leadguard env $(grep -v '^#' /etc/leadguard/leadguard.env | xargs) \
-  ALEMBIC_DATABASE_URL='<migration-dsn>' .venv/bin/python -m app.cli migrate
+sudo bash -c 'set -a; . /etc/leadguard/leadguard.env; set +a;
+  ALEMBIC_DATABASE_URL="$(cat /root/leadguard-migrate.dsn)" \
+  /opt/leadguard/.venv/bin/python -m app.cli migrate'
 ```
 
-Перед миграцией — backup и проверка restore (см. `docs/backup-restore.md`). Откат схемы — отдельное ручное решение; автоматический downgrade в `deploy.sh` отсутствует.
+Демо-данные (синтетика, 1000 заявок):
+
+```bash
+sudo -u leadguard -H bash -c 'set -a; . /etc/leadguard/leadguard.env; set +a;
+  cd /opt/leadguard && .venv/bin/python -m app.cli seed --force'
+```
+
+Перед миграцией в общем случае нужен backup и проверка restore (см. `docs/backup-restore.md`). Автоматический downgrade в `deploy.sh` отсутствует.
 
 ## 7. systemd
 
@@ -146,44 +179,77 @@ sudo cp infrastructure/systemd/leadguard-*.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now leadguard-api leadguard-publisher leadguard-delivery \
   leadguard-reconcile leadguard-checks
-sudo systemctl status leadguard-api --no-pager
 ```
 
-Проверить, что каждый юнит `active`, а в журнале нет ошибок конфигурации/подключения к БД:
+Проверка:
 
 ```bash
+systemctl is-active leadguard-api leadguard-publisher leadguard-delivery \
+  leadguard-reconcile leadguard-checks
 journalctl -u leadguard-api -n 100 --no-pager
-journalctl -u leadguard-delivery -n 100 --no-pager
 ```
+
+Все пять юнитов `active`; ошибок конфигурации/подключения к БД в журнале нет.
 
 ## 8. Nginx
 
 ```bash
+sudo rm -f /etc/nginx/sites-enabled/default
 sudo cp infrastructure/nginx/leadguard.conf /etc/nginx/sites-available/leadguard.conf
 sudo ln -s /etc/nginx/sites-available/leadguard.conf /etc/nginx/sites-enabled/leadguard.conf
 sudo nginx -t
-sudo systemctl reload nginx
+sudo systemctl restart nginx
 ```
 
-Nginx слушает только `127.0.0.1:80`, проксирует API, закрывает `/metrics` для внешних адресов и добавляет security headers/CSP. Публичный TLS-контур в учебной конфигурации не включён; для него нужен отдельный сертификат и проверка.
+Важно: после замены конфигурации нужен **restart**, а не только reload, если старый master уже слушал `0.0.0.0:80`. Проверять фактический bind:
+
+```bash
+sudo ss -lntp | grep -E ':(80|8000|5432)\b'
+# 127.0.0.1:80, 127.0.0.1:8000, 127.0.0.1:5432
+```
+
+Nginx закрывает `/metrics` для внешних адресов и добавляет security headers/CSP. Публичный TLS не включён.
 
 ## 9. Проверка после развёртывания
+
+На VM:
 
 ```bash
 curl -fsS http://127.0.0.1:8000/health/live
 curl -fsS http://127.0.0.1:8000/health/ready
-.venv/bin/python scripts/smoke_test.py --base-url http://127.0.0.1:8000 \
-  --login admin --password '<demo-password>' --metrics-token '<metrics-token>'
+sudo -u leadguard -H bash -c 'set -a; . /etc/leadguard/leadguard.env; set +a;
+  cd /opt/leadguard && .venv/bin/python scripts/smoke_test.py \
+  --base-url http://127.0.0.1:8000 --login admin \
+  --password "<demo-password>" --metrics-token "$METRICS_TOKEN"'
 ```
 
-Ожидается: `health/live` 200, `health/ready` 200, login 200, `api/leads` 200, `web/app` 200, `metrics` 200. Smoke test намеренно не отправляет ingest-трафик и не печатает секреты.
+Фактический результат:
+
+```text
+health/live: 200
+health/ready: 200
+login: 200
+api/leads: 200
+web/app: 200
+metrics: 200
+SMOKE TEST PASSED
+```
+
+Доступ администратора — через туннель:
+
+```bash
+ssh -i <private-key> -N -L 18080:127.0.0.1:80 <admin>@84.201.175.109
+# далее http://127.0.0.1:18080/ в браузере
+```
 
 Проверка закрытого контура:
 
 ```bash
-ss -lntp | grep -E ':(80|443|6432|8000)\b'
-# 80/8000 — только 127.0.0.1; 6432 снаружи недоступен
+sudo ss -lntp | grep -E ':(80|443|6432|8000|5432)\b'
+curl -m 3 http://<private-ip>:80/   # должно быть отказано
 ```
+
+Публичные 80/443/5432/8000 недоступны: ingress security group их не разрешает.
 
 ## 10. Контролируемый релиз
 
@@ -200,7 +266,7 @@ sudo APP_DIR=/opt/leadguard scripts/deploy.sh <git-ref> --yes
 5. перезапускает пять сервисов и проверяет `is-active`;
 6. запускает smoke test.
 
-При падении сервиса печатается журнал и релиз считается неуспешным.
+Для работы `deploy.sh` нужен Git-remote на VM. В текущей поставке его нет: код доставлен копированием, поэтому повторный релиз требует либо настроить remote, либо повторить rsync и вручную выполнить шаги миграции/рестарта.
 
 ## 11. Rollback
 
@@ -213,6 +279,9 @@ sudo APP_DIR=/opt/leadguard scripts/deploy.sh <git-ref> --yes
 ## 12. Ограничения
 
 - Одна VM — единая точка отказа; HA и SLA не заявляются.
-- Managed PostgreSQL и Object Storage по умолчанию выключены; их включение — платное действие.
-- Реальная amoCRM не подключена; production-конфигурация не должна указывать на эмулятор.
-- Terraform `apply`, Cloud Function, DataLens, Monium и Lockbox не выполнялись в этом окружении. Их статус — `BLOCKED`, а не «готово».
+- Локальный PostgreSQL не имеет управляемых backup/HA; облачный restore drill и RPO/RTO не подтверждены.
+- Managed PostgreSQL и Object Storage выключены; их включение — платное действие и меняет контур.
+- `APP_ENV=education` из-за loopback-HTTP; production-режим с Secure-cookie и публичным TLS не развёрнут.
+- Реальная amoCRM не подключена; эмулятор в текущем контуре выключен.
+- Cloud Function, DataLens, Monium, Lockbox не развёрнуты.
+- Бюджетный алерт не останавливает ресурсы; контроль ручной.

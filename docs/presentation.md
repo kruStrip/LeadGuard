@@ -120,7 +120,7 @@
 - Независимая Cloud Function проверки БД.
 - Backup/restore drill и runbook.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` **не выполнялся**, платные ресурсы не создавались. Облачный контур — `BLOCKED` до согласования.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback и пятью systemd-сервисами. Smoke test пройден, расходы 1,82 ₽, грант 3 998 ₽. Не развёрнуты: managed PostgreSQL, Object Storage, Cloud Function, DataLens/Monium/Lockbox; публичный TLS/AutoSSH не заявляются.
 
 ---
 

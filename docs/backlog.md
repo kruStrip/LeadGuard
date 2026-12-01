@@ -73,7 +73,7 @@
 | LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (local configs), BLOCKED (cloud) | `monitoring/`, `operations.md` |
 | LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API), BLOCKED (DataLens) | analytics API; DataLens не подключён |
 | LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (deterministic), BLOCKED (cloud model) | `test_agents.py` (10) |
-| LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (templates), BLOCKED (apply) | fmt/validate PASS; apply не выполнялся |
+| LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply выполнен) | VM/SG/VPC развёрнуты 2026-12-01; smoke test PASS; см. `docs/costs.md` |
 | LG-F-09 | amoCRM adapter | P2 | BLOCKED | нет тестового аккаунта/подтверждения API |
 
 ## Инкремент G — защита данных (этап 11)
@@ -117,4 +117,4 @@
 | H | 4 | 0 | 0 |
 | I | 0 | 1 | 3 |
 
-Точные ограничения: облачный `apply`, Cloud Function, DataLens/Monium/Lockbox, реальная amoCRM, облачные RPO/RTO и N02 — `BLOCKED`/`NOT RUN`, а не выполненные пункты.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL); Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, реальная amoCRM, облачные RPO/RTO и N02 — `BLOCKED`/`NOT RUN`, а не выполненные пункты.

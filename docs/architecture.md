@@ -1,7 +1,7 @@
 # LeadGuard — архитектура
 
 **Версия:** 1.0
-**Статус:** проектная архитектура, реализуется в кодовой базе. Облачные элементы отмечены как `PLANNED` и не считаются подтверждёнными до фактического развёртывания.
+**Статус:** архитектура реализована; учебный контур развёрнут в Yandex Cloud 2026-12-01 (одна VM, локальный PostgreSQL). Неразвёрнутые элементы отмечены `PLANNED` и не считаются подтверждёнными.
 
 ## 1. C4 — контекст (Level 1)
 
@@ -24,7 +24,7 @@ flowchart TB
     BR[Браузер: HTML/CSS/JS кабинет]
     SRC[Source generator / сайт клиента]
   end
-  subgraph "Ubuntu VM (Yandex Cloud, PLANNED)"
+  subgraph "Ubuntu 24.04 VM (Yandex Cloud, развёрнута)"
     NG[Nginx :80/443 loopback]
     API[FastAPI API :8000]
     PUB[Outbox publisher]
@@ -189,22 +189,20 @@ stateDiagram-v2
 
 Переходы централизованы в `app/modules/delivery/state_machine.py`; недопустимые переходы → доменная ошибка. Все переходы пишут `events`, критические — `audit_logs`.
 
-## 7. Сеть (учебный контур, PLANNED)
+## 7. Сеть (фактический учебный контур)
 
 ```mermaid
 flowchart LR
-  PC[Доверенный ПК] -->|TCP 22 только allowlist| VM[app-a 10.42.10.10]
-  PC -.->|SSH -L 8080→127.0.0.1:80| VM
-  PC -.->|SSH -L 15432→DB:6432| DB[(Managed PostgreSQL db-a)]
+  PC[Доверенный ПК] -->|TCP 22 только allowlist| VM[app-a 10.42.10.19]
+  PC -.->|SSH -L 18080→127.0.0.1:80| VM
   VM -->|127.0.0.1:80| NG[Nginx]
   NG -->|127.0.0.1:8000| API[API]
-  VM -->|TCP 6432 TLS| DB
-  VM -->|443| YC[Object Storage / MQ / Functions / Monium / AI]
+  VM -->|127.0.0.1:5432| DB[(PostgreSQL 16 на VM)]
+  VM -->|443| YC[внешние API, если включены]
   NET[Интернет] x--x|запрещено| VM
-  NET x--x|запрещено| DB
 ```
 
-Правила, CIDR и порты в `docs/security.md` и `infrastructure/terraform`; порт 6432 — проектный, требует проверки при развёртывании.
+Правила, CIDR и порты — в `docs/security.md`, `docs/deployment.md` и `infrastructure/terraform`. Managed PostgreSQL не создавался: база работает локально на VM, порт 6432 зарезервирован для будущего managed-контура.
 
 ## 8. Хранение и консистентность
 
@@ -218,7 +216,7 @@ flowchart LR
 
 ## 9. Развёртывание
 
-Локально: Python venv, PostgreSQL (Docker для разработки), uvicorn, эмуляторы. Docker не используется для учебного развёртывания в облаке (ограничение плана). В облаке: Ubuntu VM, venv, Nginx loopback, systemd, Managed PostgreSQL, Object Storage, Functions/triggers, Monium, Terraform. См. `infrastructure/` и `docs/deployment.md`.
+Локально: Python venv, PostgreSQL (Docker для разработки), uvicorn, эмуляторы. Docker не используется для учебного развёртывания в облаке (ограничение плана). Фактически в облаке: Ubuntu 24.04 VM, venv, локальный PostgreSQL 16, Nginx на loopback, пять systemd-сервисов, Terraform. Managed PostgreSQL, Object Storage, Functions/Monion/Lockbox не создавались. См. `infrastructure/` и `docs/deployment.md`.
 
 ## 10. Ограничения
 
