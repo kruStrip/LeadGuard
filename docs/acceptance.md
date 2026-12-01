@@ -1,9 +1,9 @@
 # LeadGuard — приёмка и протокол результатов
 
 **Правило:** статус PASS ставится только после фактического выполнения. Неподтверждённое — PENDING/BLOCKED/NOT RUN. Артефакты — в `docs/evidence/` и CI-логах, без секретов.
-**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM — **150 passed** на ревизии `85ac036`. Публичный TLS и production-режим не заявляются.
+**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM — **150 passed** на ревизии `85ac036`, локально на `b09fb7d` — **174 passed**. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`). Публичный TLS и production-режим не заявляются.
 
-## 1. Матрица F01–F10, N01–N05
+## 1. Матрица F01–F10, N01–N05, P2
 
 | ID | Требование | Проверка (команда/сценарий) | Фактический результат | Статус |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@
 | N03 | Обнаружение сбоя БД ≤10 мин; RPO/RTO | freshness + restore-протокол + аварийные учения | Restore drill на VM PASS; автоматический backup проверен восстановлением. DB stop: `/health/ready` 503 через ~100 мс, алерт `LeadGuardDatabaseMetricFailed` — `firing` за ~95 с; API stop: `LeadGuardApiDown` — `firing` за ~3 мин; оба алерта восстановились после старта | PASS (drill ≤10 мин, RTO 1 с на 532 KB) |
 | N04 | Синтетика, минимальные права, маскирование | security-тесты, ревизия | Синтетические данные, RBAC/маскирование, негативные тесты PASS | PASS (локально) |
 | N05 | Бюджет/теги/лимиты | `docs/costs.md` | Потолок 3 999 ₽; алерт `LeadGuard monthly limit 3999 RUB` активен (80%/100%); потребление 2,20 ₽, грант 3 998 ₽; расчёт ≈ 2 995 ₽/мес; метки/лимиты в IaC | PASS |
+| P2 | amoCRM: внешняя интеграция, долгоживущий токен, доставка и сверка | `tests/contract/test_amocrm_adapter.py`; `check_connection`; synthetic ingest | 24 contract-теста PASS; токен валиден (`GET /api/v4/account` 200, account 32177746); сделка `16828203` в воронке `11555110`, note и поля сверены; `accepted:verified` HTTP 200 | PASS (реальный аккаунт) |
 
 ## 2. Критические аварийные сценарии
 
@@ -64,6 +65,10 @@ backup_check.sh (облачная VM, локальный PostgreSQL)   → RESTO
 leadguard-backup.timer + restore артефакта            → BACKUP_ARTIFACT_VERIFIED, 1000 leads
 smoke_test.py (облачная VM)                           → health/live, health/ready, login, api/leads, web/app, metrics = 200
 deploy.sh master (ревизия 85ac036)                    → release deployed and smoke-tested
+pytest (локально, ревизия b09fb7d)                    → 174 passed, 1 warning
+amoCRM contract (локально)                            → 24 passed (httpx.MockTransport)
+amoCRM check_connection (VM → meowk.amocrm.ru)        → verified, HTTP 200
+amoCRM synthetic delivery (VM)                        → DELIVERED, crm_id 16828203, accepted:verified
 ```
 
 На облачной VM пять systemd-юнитов `active`; PostgreSQL, Nginx, API и Prometheus слушают только loopback. Аварийные учения: API остановлен 14:35:15–14:38:10Z (`LeadGuardApiDown` firing, восстановление 14:38:12Z); PostgreSQL остановлен 14:39:05–14:40:40Z (`/health/ready` 503, `LeadGuardDatabaseMetricFailed` firing, восстановление 14:40:42Z). Остался `firing` только честный seeded-алерт `LeadGuardOpenSev1Incident`.
@@ -79,7 +84,7 @@ deploy.sh master (ревизия 85ac036)                    → release deploye
 | AutoSSH | Туннель поднимается вручную; `infrastructure/client/leadguard-tunnel.service.example` не применялся | Установить autossh/systemd на рабочей станции, проверить переподключение |
 | RPO продового объёма | Ежедневный `pg_dump` без WAL; RPO ≈ 24 ч, копия на той же VM | Настроить off-site/Object Storage и непрерывное архивирование |
 | Внешние уведомления | Alertmanager и канал доставки не настроены; firing виден только в локальном UI/API | Подключить канал после согласования |
-| Реальная amoCRM | Нет тестового аккаунта/документации | Получить доступ, подтвердить поля/лимиты/токены, добавить contract-тесты |
+| Дубликат интеграции в amo-market | Созданы две записи `LeadGuard`; используется ID `77f42f2c-…`, вторая не удалена | Удалить дубликат вручную в amo-market (владелец аккаунта) |
 | DataLens/Monium/Lockbox | Нет доступа/ресурсов | Подключить после согласования |
 | Antivirus | Не реализован | Внедрить сканер для коммерческого контура |
 | HA/SLA | Одна VM | Отдельный этап после измерений |

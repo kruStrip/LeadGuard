@@ -74,7 +74,7 @@
 | LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API), BLOCKED (DataLens) | analytics API; DataLens не подключён |
 | LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (deterministic), BLOCKED (cloud model) | `test_agents.py` (10) |
 | LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply + deploy pipeline) | VM/SG/VPC развёрнуты; bare remote `/srv/leadguard.git`; релиз `85ac036` через `deploy.sh`; см. `docs/costs.md` |
-| LG-F-09 | amoCRM adapter | P2 | BLOCKED | нет тестового аккаунта/подтверждения API |
+| LG-F-09 | amoCRM adapter | P2 | DONE (real account) | `tests/contract/test_amocrm_adapter.py` (24); `check_connection` HTTP 200; доставка в сделку `16828203` — `accepted:verified`; см. `docs/evidence/acceptance-run.md` §10 |
 
 ## Инкремент G — защита данных (этап 11)
 
@@ -101,7 +101,7 @@
 | LG-I-01 | Гипотезы спроса, пилот, метрики успеха | TODO | Вне обязательного объёма; план в презентации |
 | LG-I-02 | production hardening, публичный контур | TODO | Нужны TLS/WAF/legal/HA |
 | LG-I-03 | plans/subscriptions/usage | TODO | Не реализовано; не выдаётся за готовое |
-| LG-I-04 | реальная amoCRM и дополнительные CRM | BLOCKED | Нет доступа/подтверждения API |
+| LG-I-04 | реальная amoCRM и дополнительные CRM | DONE (amoCRM), TODO (others) | amoCRM проверена на реальном аккаунте; другие CRM не подключались |
 
 ## Сводка
 
@@ -112,9 +112,9 @@
 | C | 7 | 0 | 0 |
 | D | 7 | 0 | 0 |
 | E | 6 | 0 | 0 |
-| F | 8 | 1 (amoCRM; S3/Cloud Function/DataLens/облачная модель отмечены как BLOCKED внутри пунктов) | 0 |
+| F | 9 | 0 (S3/Cloud Function/DataLens/облачная модель отмечены как BLOCKED внутри пунктов) | 0 |
 | G | 4 | 0 (off-site/managed RPO отмечены внутри G-02) | 0 |
 | H | 4 | 0 | 0 |
-| I | 0 | 1 | 3 |
+| I | 1 | 0 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, мониторинг и аварийные учения выполнены; pytest на VM — 150 passed. Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, off-site backup, WAL/PITR, внешняя доставка алертов, AutoSSH/TLS и реальная amoCRM — `BLOCKED`/`NOT RUN`, а не выполненные пункты.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, мониторинг и аварийные учения выполнены; pytest на VM — 150 passed (ревизия `85ac036`), локально на `b09fb7d` — 174 passed. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, off-site backup, WAL/PITR, внешняя доставка алертов и AutoSSH/TLS остаются `BLOCKED`/`NOT RUN`, а не выполненными пунктами.

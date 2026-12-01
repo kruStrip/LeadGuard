@@ -161,14 +161,15 @@
 - restore drill — PASS, контрольные count и SHA-256 совпали, RTO 1 с;
 - load test на VM — 200/200 ok, p95 **180.8 мс**, 85.88 rps;
 - автоматический backup — артефакт восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`);
-- аварийные учения — readiness 503, алерты `firing` и recovery.
+- аварийные учения — readiness 503, алерты `firing` и recovery;
+- реальная amoCRM — PASS: `check_connection` 200, сделка `16828203` доставлена и сверена (`accepted:verified`); локально `b09fb7d` — 174 passed.
 
 **Не подтверждено:**
 
 - RPO/RTO managed PostgreSQL, off-site backup и WAL/PITR — BLOCKED;
 - публичный TLS, AutoSSH и production-режим — BLOCKED (только шаблоны);
 - внешняя доставка алертов — BLOCKED;
-- реальная amoCRM — BLOCKED;
+- полный API amoCRM, вебхуки и высокие нагрузки — NOT TESTED;
 - DataLens/Monium/Lockbox — BLOCKED.
 
 ---
@@ -219,8 +220,8 @@
 **Почему PostgreSQL, а не SQLite?**
 Нужны конкурентность, `SKIP LOCKED`, композитные FK, реальные миграции и поведение managed-БД.
 
-**Почему не подключена amoCRM?**
-Нет тестового аккаунта и подтверждённой документации/прав. Выдумывать API нельзя; эмулятор честно обозначен.
+**Как подключена amoCRM?**
+Внешняя интеграция с долгоживущим токеном и scope «Доступ к данным аккаунта»; доставка идёт в `POST /api/v4/leads`, затем note и сверка `GET /leads/{id}`. Проверено на реальном аккаунте (сделка `16828203`); полный API и вебхуки не заявляются.
 
 **Что при недоступности БД?**
 Нет ложного ACK; источник сохраняет событие; независимая проверка фиксирует сбой.

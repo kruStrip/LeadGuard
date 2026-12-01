@@ -136,7 +136,7 @@ scripts/backup_check.sh
 | Off-site backup / WAL/PITR | BLOCKED | копия на той же VM, Object Storage не создан |
 | Публичный TLS/AutoSSH | BLOCKED | только шаблоны, не применены |
 | Внешняя доставка алертов | BLOCKED | нет Alertmanager/канала |
-| Реальная amoCRM | BLOCKED | нет тестового аккаунта/документации |
+| Реальная amoCRM | PASS (real account) | external integration; delivery `16828203` — `accepted:verified`; см. evidence §10 |
 | DataLens/Monium/Lockbox | BLOCKED | нет доступа/ресурсов |
 | Penetration test | NOT RUN | вне объёма |
 | Аудит зависимостей | NOT RUN | нет lock/audit-пайплайна |

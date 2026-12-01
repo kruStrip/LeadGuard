@@ -144,7 +144,7 @@ docs/                   требования, архитектура, ADR, runbo
 
 ## Границы и честный статус
 
-- **Реальная amoCRM не подключена**: нет тестового аккаунта и подтверждённой документации API. Адаптер присутствует как явно заблокированный; учебный эмулятор обязателен и не выдаётся за amoCRM.
+- **amoCRM подключена и проверена**: внешняя интеграция с долгоживущим токеном; синтетическая сделка `16828203` доставлена в воронку `LeadGuard` и сверена (`accepted:verified`, HTTP 200). Покрыты только используемые ресурсы API (account/leads/notes); полный API amoCRM и вебхуки не заявляются. Для локальной демонстрации без внешней CRM остаётся эмулятор.
 - **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и пятью systemd-сервисами; доступ через SSH-туннель, публичных портов нет. Managed PostgreSQL и Object Storage выключены. Релизы идут через bare-репозиторий на VM и `scripts/deploy.sh`. Фактические расходы и бюджет — в `docs/costs.md`.
 - **Backup и мониторинг**: ежедневный `pg_dump` по таймеру (03:30 UTC, 14 дней, артефакт проверен восстановлением), Prometheus/node/blackbox на loopback. Копия лежит на той же VM, off-site backup и Alertmanager не настроены; firing-алерты видны только в локальном UI/API.
 - **Load test и restore drill** выполнены локально и на облачной VM (load p95 180.8 мс; restore counts/SHA-256 совпали, RTO 1 с на 532 KB). Отказ API/БД проверен: readiness 503, алерты `firing` и recovery. Managed PostgreSQL, RPO near-zero и RTO продового объёма не подтверждены.

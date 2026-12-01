@@ -319,6 +319,8 @@ release 85ac036 deployed and smoke-tested
 
 Проверка кода перед релизом на VM: `pytest` — 150 passed (см. `docs/evidence/acceptance-run.md`).
 
+Релиз `b09fb7d` с amoCRM-адаптером развёрнут тем же `scripts/deploy.sh master --yes` 2026-12-01: миграции применились, smoke-тест — все 200, `SMOKE TEST PASSED`. Локально на этой ревизии — 174 passed, из них 24 контрактных теста адаптера; на VM выполнены smoke и проверка `check_connection` к реальному аккаунту (HTTP 200). Токен передан только в `/etc/leadguard/leadguard.env`, вне Git и логов.
+
 ### AutoSSH и TLS — только шаблоны
 
 `infrastructure/client/leadguard-tunnel.service.example` — клиентский systemd/autossh-юнит для удержания туннеля (сайт `18080`, Prometheus `19090`). `infrastructure/nginx/leadguard-tls.conf.example` — серверный TLS-блок с редиректом и HSTS. Оба файла **не применялись и не проверялись**: нужны рабочая станция пользователя, домен, сертификат и расширение security group на 443. Пока они не применены, контур остаётся `APP_ENV=education` с доступом по SSH-туннелю.
@@ -337,7 +339,8 @@ release 85ac036 deployed and smoke-tested
 - Локальный PostgreSQL не имеет управляемых backup/HA; ежедневный backup автоматизирован, но лежит на той же VM. Off-site копия, WAL/PITR и управляемый отказ БД не настроены; RPO/RTO продового объёма не подтверждены.
 - Managed PostgreSQL и Object Storage выключены; их включение — платное действие и меняет контур.
 - `APP_ENV=education` из-за loopback-HTTP; production-режим с Secure-cookie и публичным TLS не развёрнут.
-- Реальная amoCRM не подключена; эмулятор в текущем контуре выключен, поэтому сверка штатно пропускается с предупреждением, а не падает.
+- Реальная amoCRM подключена как внешняя интеграция (долгоживущий токен, scope «Доступ к данным аккаунта»). Токен хранится только в `/etc/leadguard/leadguard.env` (`0640 root:leadguard`). Проверена доставка синтетической заявки в воронку `11555110` (сделка `16828203`, `accepted:verified`); см. `docs/evidence/acceptance-run.md` §10.
+- В amo-market видны две записи `LeadGuard`: используется ID `77f42f2c-8ae0-4f30-ab31-0bbef3714af7`, вторая — неудалённый дубликат. Эмулятор в текущем контуре выключен; интеграции seed-компаний остаются `emulator` и штатно пропускаются сверкой.
 - Cloud Function, DataLens, Monium, Lockbox не развёрнуты.
 - Prometheus и exporters слушают только loopback; Alertmanager и внешние уведомления отсутствуют.
 - Бюджетный алерт не останавливает ресурсы; контроль ручной.

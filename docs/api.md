@@ -160,7 +160,18 @@ signature = hex(HMAC-SHA256(source_secret, message))
 }
 ```
 
-`crm_type="amocrm"` принимается схемой, но реальный адаптер **BLOCKED**; использовать его в production нельзя.
+### amoCRM: внешняя интеграция и долгоживущий токен
+
+`crm_type="amocrm"` реализован и проверен на реальном аккаунте (не эмулятор). Требования к интеграции:
+
+- `config.base_url` — `https://<subdomain>.amocrm.ru` без пути и query; иначе `crm_insecure_url`/`crm_invalid_url`. Если не задан, берётся `CRM_AMOCRM_BASE_URL`.
+- Токен — долгоживущий токен внешней интеграции: сначала `integration.secret_ref` через secret store, иначе `CRM_AMOCRM_ACCESS_TOKEN`. API, аудит и логи токен не возвращают.
+- `config.pipeline_id` и `config.status_id` — необязательные положительные целые; при отсутствии берутся из `CRM_AMOCRM_PIPELINE_ID`/`CRM_AMOCRM_STATUS_ID`.
+- `mapping` — целевое каноническое поле → ключ payload: `{"name": "name", "amount": "amount", "comment": "comment", "phone": "phone", "email": "email"}`. Без `mapping` используются одноимённые поля.
+
+Доставка: `POST /api/v4/leads` с маркером `[LG<trace_id>]` в названии, затем note `POST /api/v4/leads/{id}/notes` (телефон, email, комментарий, источник) и проверка `GET /api/v4/leads/{id}` вместе с notes. Неопределённый исход разрешается поиском `GET /api/v4/leads?query=LG<trace_id>`, а не слепым повтором. `POST /api/v1/integrations/{integration_id}/test` вызывает `GET /api/v4/account` и возвращает `verified`/HTTP-код без секретов.
+
+Проверено 2026-12-01 на аккаунте `meowk` (ID 32177746): синтетическая заявка создана, note и поля сверены, `accepted:verified`, HTTP 200. Детали — `docs/evidence/acceptance-run.md` §10. Ограничение: контракт покрывает только используемые ресурсы API (leads/notes/account), а не весь amoCRM API.
 
 ## 6. Инциденты
 

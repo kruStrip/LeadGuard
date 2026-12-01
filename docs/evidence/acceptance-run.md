@@ -147,7 +147,7 @@ mean_ms: 110.2
 
 1. Managed PostgreSQL, непрерывная архивация WAL и RPO near-zero не настроены; off-site backup отсутствует. Фактический RPO учебного контура — до 24 ч (ежедневный дамп), RTO измерен на 532 KB синтетики.
 2. Cloud Function не развёрнута: проверить `database_external` при остановленной VM нельзя.
-3. Реальная amoCRM не подключена: нужен тестовый аккаунт и подтверждённая документация API.
+3. Реальная amoCRM подключена и проверена (§10); остаётся ручное удаление дубликата интеграции в amo-market и, при необходимости, тестовой сделки.
 4. AutoSSH и публичный TLS не применены — есть только шаблоны `infrastructure/client/leadguard-tunnel.service.example` и `infrastructure/nginx/leadguard-tls.conf.example`; в production-режиме нужен `APP_COOKIE_SECURE=true` и TLS.
 5. Alertmanager и внешний канал уведомлений не настроены: firing-алерты видны только через SSH-туннель в локальном Prometheus/UI.
 6. Контролировать остаток гранта (до 20.01.2027) и потребление.
@@ -318,5 +318,86 @@ estimate         2 994,85 ₽/мес при тарифах с НДС
 - Публичный TLS, домен, AutoSSH и production-режим (`APP_ENV=production`): не настроены; есть только не применённые шаблоны.
 - Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, DataLens, Monium: не создавались.
 - Managed-backup/WAL, RPO near-zero и RTO для продового объёма: не подтверждены; измеренный RTO 1 с относится к 532 KB синтетики, ежедневный RPO — до 24 ч.
-- Реальная amoCRM: недоступна.
+- Реальная amoCRM: подключена и проверена доставкой и сверкой; полный API amoCRM и другие CRM не покрыты.
 - Внешняя доставка алертов: нет Alertmanager/канала; firing виден только в локальном UI/API.
+
+## 10. Реальная amoCRM (2026-12-01, ревизия `b09fb7d`)
+
+Подключение выполнено через внешнюю интеграцию amoCRM (API, без JS-виджета) и долгоживущий токен. Токен, client secret и адрес почты в отчёт не включены.
+
+### Интеграция и доступ
+
+```text
+интеграция        LeadGuard (external, API only)
+ID интеграции     77f42f2c-8ae0-4f30-ab31-0bbef3714af7
+scope             Доступ к данным аккаунта
+redirect URI      https://meowk.amocrm.ru/
+токен             долгоживущий, срок до 01.12.2027
+хранение          /etc/leadguard/leadguard.env, 0640 root:leadguard
+                  только 4 строки CRM_AMOCRM_*; вне Git и логов
+```
+
+Проверка токена и аккаунта:
+
+```text
+GET https://meowk.amocrm.ru/api/v4/account
+→ 200, id 32177746, subdomain meowk, currency RUB
+```
+
+В amo-market остаются две записи `LeadGuard` (обе созданы в ходе настройки). Используется запись `77f42f2c-…`; вторая — неудалённый дубликат, на доставку не влияет.
+
+### Пилотный tenant в LeadGuard
+
+```text
+company      Учим Химию            bdcc7054-bb23-451f-80e3-976878a2a017
+source       amoCRM: воронка LeadGuard  2e0c4afe-6127-4cf9-9c8a-17b70eb59a9d
+integration  amoCRM → LeadGuard    82ef424f-cbea-4be1-8b77-0a36b28d72cc
+config       base_url=https://meowk.amocrm.ru, pipeline_id=11555110, status_id=90435186
+mapping      name/amount/comment/phone/email
+```
+
+`check_connection()` из процесса на VM:
+
+```text
+kind verified  http 200  detail connection ok
+```
+
+### Синтетическая доставка
+
+Подписанное событие отправлено через штатный `ingest_event` (не прямой вызов CRM):
+
+```text
+trace_id   534563b55c814bab8ace9a91fafa9888
+lead_id    1ac71daf-8ce9-4ea8-92f8-62e8e6a9d334
+ingest     outcome accepted, status RECEIVED
+delivery   status DELIVERED, attempt_count 1, crm_id 16828203
+attempt    outcome accepted:verified, http_code 200
+response   {"create": {"lead_id": "16828203", ...},
+            "verify": {}, "verify_detail": "lead, trace marker and mapped fields verified"}
+outbox     status DONE, attempts 1
+```
+
+Независимая проверка через API amoCRM (вне приложения):
+
+```text
+GET /api/v4/leads/16828203        → 200
+  name        LeadGuard: проверка доставки [LG534563b55c814bab8ace9a91fafa9888]
+  price       1500
+  pipeline    11555110 (LeadGuard)
+  status      90435186 (Первичный контакт)
+
+GET /api/v4/leads/16828203/notes  → 200, 1 note
+  LeadGuard trace: 534563b55c814bab8ace9a91fafa9888
+  Телефон: +7 900 000-00-00
+  Email: test@example.invalid
+  Комментарий: Синтетическая заявка LeadGuard для проверки интеграции amoCRM. Можно удалить.
+```
+
+Сделка `16828203` — тестовая; пользователь разрешил удалить её после проверки. Удаление не выполнялось автоматически.
+
+### Что этот раздел не подтверждает
+
+- Полный API amoCRM: покрыты только `account`, `leads` (create/get/search) и `notes`.
+- Вебхуки, OAuth-refresh, лимиты высоких нагрузок и поведение production-аккаунта: не проверялись.
+- Вторая CRM: не подключалась.
+- Токен и платёжные/персональные данные в Git и отчёт не попадают.
