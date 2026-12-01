@@ -20,7 +20,7 @@
 | 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
 | 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 12,23 ₽ покрыты грантом |
 | 11 | Безопасность, восстановление, IaC | DONE (локально + VM) | security-тесты, auto backup + restore, hardening, Terraform |
-| 12 | Тестирование и приёмка | DONE (локально + VM) | 189 passed на `316ab45`; p95 180.8 мс; failure drill PASS; matrix F/N |
+| 12 | Тестирование и приёмка | DONE (локально + VM) | 189 passed на `a0dddc5`; p95 180.8 мс; failure drill PASS; matrix F/N |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
 | 14 | Коммерческое развитие | NOT_APPLICABLE (вне обязательного объёма) | гипотезы и ограничения в `docs/presentation.md` |
 
@@ -200,10 +200,10 @@ mypy backend
 Success: no issues found in 73 source files
 
 TEST_DATABASE_URL=… .venv/bin/python -m pytest -o addopts="--strict-markers" -q
-189 passed, 1 warning in 103.31s (0:01:43)
+189 passed, 1 warning in 103.13s (0:01:43)
 ```
 
-Прогон использовал временную БД `leadguard_test`; production-env не загружался. На текущей ревизии `316ab45` с Telegram-нотификатором локально — **189 passed** за 79.21 с, на VM — **189 passed** за 103.31 с; на ревизии `b09fb7d` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `85ac036` ранее было 150 passed.
+Прогон использовал временную БД `leadguard_test`; production-env не загружался. На текущей ревизии `a0dddc5` с Telegram-нотификатором локально — **189 passed** за 75.41 с, на VM — **189 passed** за 103.13 с; на ревизии `b09fb7d` локально — **174 passed**, включая 24 contract-теста amoCRM; на VM `85ac036` ранее было 150 passed.
 
 Дополнительные проверки:
 

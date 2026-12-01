@@ -2,8 +2,8 @@
 
 **Дата:** 2026-12-01
 **Окружение (локально):** Linux, Python 3.14.0, PostgreSQL 17.12 (Docker `leadguard-pg`, `127.0.0.1:55432`), FastAPI 0.165, SQLAlchemy 2.1.9, Alembic 1.20.1, Terraform 1.9.8 (локальная проверка IaC).
-**Окружение (облако):** Ubuntu 24.04.5, Python 3.12.3, PostgreSQL 16.15, ревизия `316ab45`.
-**Ревизия:** `316ab45` на облачной VM (Telegram-нотификатор и redaction логов); локальный прогон на том же дереве.
+**Окружение (облако):** Ubuntu 24.04.5, Python 3.12.3, PostgreSQL 16.15, ревизия `a0dddc5`.
+**Ревизия:** `a0dddc5` на облачной VM (Telegram-нотификатор, redaction логов и исключение on-demand проверок из freshness-метрики); локальный прогон на том же дереве.
 **Секреты:** в отчёт не включены; тестовые значения синтетические.
 
 ## 1. Качество кода
@@ -23,7 +23,7 @@ $ .venv/bin/python -m compileall -q functions scripts
 
 ```text
 $ .venv/bin/python -m pytest
-189 passed, 1 warning in 79.21s
+189 passed, 1 warning in 75.41s
 ```
 
 Это текущее локальное дерево с Telegram-нотификатором (Python 3.14). Предыдущая проверка на облачной VM:
@@ -43,12 +43,12 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 174 passed, 1 warning in 103.49s (0:01:43)
 ```
 
-Текущая ревизия `316ab45` с Telegram-нотификатором прогнана на той же VM против временной БД `leadguard_test`:
+Текущая ревизия `a0dddc5` с Telegram-нотификатором прогнана на той же VM против временной БД `leadguard_test`:
 
 ```text
 $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
     .venv/bin/python -m pytest -o addopts="--strict-markers" -q
-189 passed, 1 warning in 103.31s (0:01:43)
+189 passed, 1 warning in 103.13s (0:01:43)
 ```
 
 Прогон использовал временную БД `leadguard_test` (создана и удалена в ходе проверки) и не загружал production-env: боевая БД и токены не задействованы.
@@ -82,7 +82,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 | `tests/e2e/test_web.py` | 22 |
 | **Итого** | **189** |
 
-Таблица соответствует текущей ревизии `316ab45`; на VM эти 189 тестов пройдены за 103.31 с, локально — за 79.21 с. Ранее на `62a6674` с amoCRM было 174 теста (103.49 с), на `85ac036` без amoCRM — 150 (88.26 с).
+Таблица соответствует текущей ревизии `a0dddc5`; на VM эти 189 тестов пройдены за 103.13 с, локально — за 75.41 с. Ранее на `62a6674` с amoCRM было 174 теста (103.49 с), на `85ac036` без amoCRM — 150 (88.26 с).
 
 ## 3. Terraform
 
@@ -162,7 +162,7 @@ mean_ms: 110.2
 | N03 | PASS (drill) | readiness 503 через ~100 мс; алерты firing ≤95 с (DB) и ~3 мин (API); RTO 1 с на 532 KB |
 | N04 | PASS (локально) | security-тесты, синтетика, ревизия |
 | N05 | PASS | бюджет 3 999 ₽ (Active, 80%/100%), потребление 12,23 ₽ покрыто скидкой (−12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽ |
-| O1 | PASS | pytest на VM, ревизия `316ab45`: 189 passed (103.31 с), временная БД удалена |
+| O1 | PASS | pytest на VM, ревизия `a0dddc5`: 189 passed (103.13 с), временная БД удалена |
 
 ## 8. Ограничения и следующий прогон
 
@@ -313,6 +313,8 @@ $ sudo ss -lntp | grep -E ':(9090|9100|9115)\b'
 
 Все четыре scrape-target `up`; правила загружены. Alertmanager не устанавливался; `leadguard-alerts` доставляет firing/recovery в Telegram (см. §11), доступ к Prometheus — через SSH-туннель на `127.0.0.1:9090`. Метрики воркеров/сверки считаются из общей БД, поэтому не зависят от процесса, который отдаёт `/metrics`.
 
+`leadguard_check_freshness_seconds` публикуется только для периодических проверок из `CHECK_CATALOG`. Проверка `integration_connection` выполняется по кнопке «Проверить подключение», а не воркером; поэтому её возраст больше не попадает в метрику и не поднимает ложный `LeadGuardCheckStale`. Исправление вошло в релиз `a0dddc5`: после развёртывания серия `check_type="integration_connection"` исчезла из `/metrics`, `LeadGuardCheckStale` перешёл в `inactive`, а в состоянии нотификатора остался только честный `LeadGuardOpenSev1Incident`.
+
 ### Контролируемый релиз и исправление сверки
 
 Код доставляется в `/srv/leadguard.git` → `/opt/leadguard`; релиз `85ac036` выполнен `scripts/deploy.sh master --yes` с обязательным `SMOKE_PASSWORD`, миграцией отдельной ролью и smoke-тестом (все 200, `SMOKE TEST PASSED`).
@@ -439,14 +441,14 @@ $ sudo stat -c '%a %U:%G %n' /etc/leadguard/alerting.env /var/lib/leadguard/tele
 640 root:leadguard /etc/leadguard/alerting.env
 600 leadguard:leadguard /var/lib/leadguard/telegram-alerts.json
 $ sudo journalctl -u leadguard-alerts -n 3 --no-pager
-... INFO leadguard.telegram_alerts: checked 2 alerts, sent 0 messages
+... INFO leadguard.telegram_alerts: checked 1 alerts, sent 0 messages
 ```
 
 Фактическая доставка:
 
 - тестовое сообщение — Telegram API вернул `ok: true`, `message_id: 2`;
 - baseline при первом запуске — одно сообщение со списком активных firing-алертов;
-- состояние содержит `LeadGuardCheckStale` и `LeadGuardOpenSev1Incident`;
+- после релиза `a0dddc5` состояние содержит только `LeadGuardOpenSev1Incident`; `LeadGuardCheckStale` ушёл в `inactive` вместе с исключением on-demand проверки `integration_connection`, и нотификатор отправил одно recovery-сообщение;
 - после последующих опросов — `sent 0 messages`, то есть повторной отправки без смены состояния нет.
 
 Особенность сети: DNS-адрес `api.telegram.org` (`149.154.166.110`) с этой VM не отвечает, рабочий edge-адрес — `149.154.167.220`. Клиент соединяется с закреплённым IP, но отправляет `Host: api.telegram.org` и SNI, поэтому TLS-проверка остаётся включённой. Адрес задаётся `TELEGRAM_API_IP` и может измениться у Telegram.

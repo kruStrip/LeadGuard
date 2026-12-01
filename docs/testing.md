@@ -52,7 +52,7 @@ $ .venv/bin/mypy backend
 Success: no issues found in 73 source files
 
 $ .venv/bin/python -m pytest
-189 passed, 1 warning in 79.21s
+189 passed, 1 warning in 75.41s
 ```
 
 Актуальная ревизия с Telegram-нотификатором проверена локально (Python 3.14) и на облачной VM (Python 3.12.3, PostgreSQL 16.15) против временной БД `leadguard_test`:
@@ -60,7 +60,7 @@ $ .venv/bin/python -m pytest
 ```text
 $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
     .venv/bin/python -m pytest -o addopts="--strict-markers" -q
-189 passed, 1 warning in 103.31s (0:01:43)
+189 passed, 1 warning in 103.13s (0:01:43)
 ```
 
 Ранее на `85ac036` без amoCRM-контракта тот же набор проходил как 150 passed за 88.26 с; на `62a6674` с amoCRM — 174 passed.
@@ -87,7 +87,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 | `tests/integration/test_reconciliation.py` | 6 | confirmed/mismatch/missing/unavailable/stale, пропуск без CRM |
 | `tests/integration/test_documents.py` | 9 | версии, quarantine, hash, права, подмена |
 | `tests/integration/test_checks.py` | 10 | freshness, внешние проверки, инциденты |
-| `tests/integration/test_readiness.py` | 6 | health/ready, недоступная БД, DB-backed метрики |
+| `tests/integration/test_readiness.py` | 6 | health/ready, недоступная БД, DB-backed метрики; on-demand проверка не попадает в freshness |
 | `tests/integration/test_worker.py` | 5 | циклы, heartbeat, падение worker |
 | `tests/integration/test_source_simulator.py` | 6 | подпись, ошибки, duplicate/conflict |
 | `tests/integration/test_trace.py` | 2 | сквозной trace ID |

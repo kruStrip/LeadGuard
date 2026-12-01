@@ -25,7 +25,7 @@
 | LG-B-05 | RBAC и tenant isolation | F06 | DONE | `permissions.py`, `test_tenant.py` (7) |
 | LG-B-06 | Seed 3 компании/5 источников/1000 заявок | F01 | DONE | `app/seed.py`, `var/seed-summary.json` |
 | LG-B-07 | CI: ruff, mypy, pytest | все | DONE (локально) | `.github/workflows/ci.yml`; GitHub Actions не запускался |
-| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 189 passed (VM, `316ab45`) |
+| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 189 passed (VM, `a0dddc5`) |
 
 ## Инкремент C — вертикальный срез (этапы 3–4)
 
@@ -89,7 +89,7 @@
 
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
-| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 189 passed на VM (`316ab45`) и локально; p95 180.8 ms; failure drill PASS |
+| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local + VM pytest/smoke/load) | 189 passed на VM (`a0dddc5`) и локально; p95 180.8 ms; failure drill PASS |
 | LG-H-02 | Матрица F/N с фактическими результатами | все | DONE | `docs/acceptance.md`, evidence |
 | LG-H-03 | README, API, runbooks, презентация | все | DONE | docs suite, `presentation.md` |
 | LG-H-04 | Демо-сценарий и резервная запись | F10 | DONE (сценарий/план) | `docs/demo.md`; запись не приложена |

@@ -1,7 +1,7 @@
 # LeadGuard — приёмка и протокол результатов
 
 **Правило:** статус PASS ставится только после фактического выполнения. Неподтверждённое — PENDING/BLOCKED/NOT RUN. Артефакты — в `docs/evidence/` и CI-логах, без секретов.
-**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM на текущей ревизии `316ab45` — **189 passed** за 103.31 с (на `62a6674` было 174, на `85ac036` — 150), локально — **189 passed** за 79.21 с. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`); Telegram-алерты проверены фактической доставкой. Публичный TLS и production-режим не заявляются.
+**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM на текущей ревизии `a0dddc5` — **189 passed** за 103.13 с (на `62a6674` было 174, на `85ac036` — 150), локально — **189 passed** за 75.41 с. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`); Telegram-алерты проверены фактической доставкой. Публичный TLS и production-режим не заявляются.
 
 ## 1. Матрица F01–F10, N01–N05, P2
 
@@ -54,10 +54,9 @@
 ```text
 ruff check backend simulators tests functions scripts → All checks passed!
 mypy backend                                          → Success: no issues found in 73 source files
-pytest (локально, Python 3.14)                        → 148 passed, 1 warning (снимок до двух новых тестов)
-pytest (VM, Python 3.12.3, текущая ревизия 316ab45)   → 189 passed, 1 warning in 103.31s
+pytest (локально, Python 3.14, текущая ревизия)       → 189 passed, 1 warning in 75.41s
+pytest (VM, Python 3.12.3, текущая ревизия a0dddc5)   → 189 passed, 1 warning in 103.13s
 pytest (VM, Python 3.12.3, ревизия 62a6674, история)  → 174 passed, 1 warning in 103.49s
-pytest (локально, текущая ревизия + Telegram)         → 189 passed, 1 warning in 79.21s
 pytest (VM, Python 3.12.3, ревизия 85ac036, история)  → 150 passed, 1 warning in 88.26s
 terraform fmt -check -recursive infrastructure/terraform → exit 0
 terraform validate                                    → Success! The configuration is valid.
