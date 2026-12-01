@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Платформенные счётчики без доступа к контактам и payload компаний.</p>{% endblock %}
+{% block content %}
+  <div class="alert alert-info">
+    Платформенная админка показывает только агрегированные счётчики и состояние проверок.
+    Она не раскрывает содержимое заявок и не позволяет переключаться между компаниями в обход членства.
+  </div>
+
+  <section class="stat-grid compact">
+    <div class="stat"><div class="stat-label">Компании</div><div class="stat-value">{{ counts.companies }}</div></div>
+    <div class="stat"><div class="stat-label">Пользователи</div><div class="stat-value">{{ counts.users }}</div></div>
+    <div class="stat"><div class="stat-label">Заявки</div><div class="stat-value">{{ counts.leads }}</div></div>
+    <div class="stat"><div class="stat-label">Открытые инциденты</div><div class="stat-value">{{ counts.incidents_open }}</div></div>
+    <div class="stat"><div class="stat-label">Документы</div><div class="stat-value">{{ counts.documents }}</div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Последние платформенные проверки</h2><span class="muted small">{{ checks|length }}</span></div>
+    {% if checks %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Проверка</th><th>Статус</th><th>Время</th><th>Длительность</th><th>Доказательство</th></tr></thead>
+          <tbody>
+          {% for check in checks %}
+            <tr>
+              <td><code>{{ check.check_type }}</code></td>
+              <td>{{ badge(check.status) }}</td>
+              <td class="nowrap">{{ check.checked_at|dt }}</td>
+              <td>{{ (check.duration_ms / 1000 if check.duration_ms else None)|seconds }}</td>
+              <td class="mono small">{{ check.evidence_ref or "—" }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {{ empty("Проверки ещё не запускались.") }}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Границы роли</h2></div>
+    <div class="prose">
+      <p>Роль <code>platform_admin</code> относится к платформе, а не к компании. Для просмотра данных конкретной компании всё равно нужно членство в ней.</p>
+      <p>Изменение IAM, секретов и инфраструктуры выполняется только через согласованный регламент и не доступно из веб-интерфейса.</p>
+    </div>
+  </section>
+{% endblock %}

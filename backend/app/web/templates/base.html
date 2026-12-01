@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{{ title }} · LeadGuard</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/app" aria-label="LeadGuard — на главную">
+      <span class="brand-mark" aria-hidden="true">LG</span>
+      <span>
+        <strong>LeadGuard</strong>
+        <small>контроль доставки заявок</small>
+      </span>
+    </a>
+
+    <nav class="nav" aria-label="Основная навигация">
+      <a class="nav-item {% if page == 'dashboard' %}is-active{% endif %}" href="/app">Обзор</a>
+      {% if 'leads.read' in permissions or 'leads.metadata' in permissions %}
+        <a class="nav-item {% if page == 'leads' %}is-active{% endif %}" href="/app/leads">Заявки</a>
+      {% endif %}
+      {% if 'sources.read' in permissions %}
+        <a class="nav-item {% if page == 'sources' %}is-active{% endif %}" href="/app/sources">Источники</a>
+      {% endif %}
+      {% if 'integrations.read' in permissions %}
+        <a class="nav-item {% if page == 'integrations' %}is-active{% endif %}" href="/app/integrations">Интеграции</a>
+      {% endif %}
+      {% if 'incidents.read' in permissions %}
+        <a class="nav-item {% if page == 'incidents' %}is-active{% endif %}" href="/app/incidents">Инциденты</a>
+      {% endif %}
+      {% if 'monitoring.read' in permissions %}
+        <a class="nav-item {% if page == 'monitoring' %}is-active{% endif %}" href="/app/monitoring">Мониторинг</a>
+      {% endif %}
+      {% if 'analytics.read' in permissions %}
+        <a class="nav-item {% if page == 'analytics' %}is-active{% endif %}" href="/app/analytics">Аналитика</a>
+      {% endif %}
+      {% if 'documents.read' in permissions %}
+        <a class="nav-item {% if page == 'documents' %}is-active{% endif %}" href="/app/documents">Документы</a>
+      {% endif %}
+      {% if 'ai.use' in permissions %}
+        <a class="nav-item {% if page == 'agents' %}is-active{% endif %}" href="/app/agents">AI-ассистент</a>
+      {% endif %}
+      {% if 'demo.write' in permissions and demo_enabled %}
+        <a class="nav-item {% if page == 'demo' %}is-active{% endif %}" href="/app/demo">Демо-лаборатория</a>
+      {% endif %}
+      {% if 'members.read' in permissions %}
+        <a class="nav-item {% if page == 'org' %}is-active{% endif %}" href="/app/org">Организация</a>
+      {% endif %}
+      {% if 'audit.read' in permissions %}
+        <a class="nav-item {% if page == 'audit' %}is-active{% endif %}" href="/app/audit">Аудит</a>
+      {% endif %}
+      {% if 'platform.admin' in permissions %}
+        <a class="nav-item {% if page == 'admin' %}is-active{% endif %}" href="/app/admin">Админка</a>
+      {% endif %}
+      <a class="nav-item {% if page == 'notifications' %}is-active{% endif %}" href="/app/notifications">
+        Уведомления
+        {% if unread_count %}<span class="nav-count">{{ unread_count }}</span>{% endif %}
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="env-pill">{{ app_env }}</div>
+      <div class="muted small">Версия {{ app_version }}</div>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <header class="topbar">
+      <button type="button" class="icon-button mobile-menu" id="menu-toggle" aria-label="Открыть меню">Меню</button>
+      <div class="company-block">
+        <span class="muted small">Компания</span>
+        <strong>{{ company.name if company else '—' }}</strong>
+      </div>
+      <div class="topbar-actions">
+        {% if auth.accesses|length > 1 %}
+          <form method="post" action="/app/switch-company" class="inline-form company-switch js-company-switch">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label class="sr-only" for="company_id">Сменить компанию</label>
+            <select id="company_id" name="company_id">
+              {% for access in auth.accesses %}
+                <option value="{{ access.company.id }}" {% if company and access.company.id == company.id %}selected{% endif %}>
+                  {{ access.company.name }} · {{ access.role.code|role_label }}
+                </option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="button button-ghost button-small">Перейти</button>
+          </form>
+        {% endif %}
+        <a class="notification-link" href="/app/notifications" aria-label="Уведомления">
+          Уведомления
+          {% if unread_count %}<span class="nav-count">{{ unread_count }}</span>{% endif %}
+        </a>
+        <div class="user-block">
+          <span class="user-name">{{ user.full_name or user.login }}</span>
+          <span class="muted small">{{ role_label }}</span>
+        </div>
+        <form method="post" action="/app/logout" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="button button-ghost button-small">Выйти</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="content" id="main-content">
+      {% set query_msg = request.query_params.get('msg') %}
+      {% set query_err = request.query_params.get('err') %}
+      {% if query_msg %}<div class="alert alert-success" role="status">{{ query_msg }}</div>{% endif %}
+      {% if query_err %}<div class="alert alert-error" role="alert">{{ query_err }}</div>{% endif %}
+
+      <div class="page-heading">
+        <div>
+          <h1>{{ title }}</h1>
+          {% block subtitle %}{% endblock %}
+        </div>
+        {% block heading_actions %}{% endblock %}
+      </div>
+
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+      <span>LeadGuard · синтетические данные в демонстрационном контуре</span>
+      <span>PostgreSQL — источник истины</span>
+    </footer>
+  </div>
+</div>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Связь источников с CRM, маппинг полей и проверка доступности.</p>{% endblock %}
+{% block content %}
+  <section class="card">
+    <div class="card-head"><h2>Интеграции</h2><span class="muted small">{{ integrations|length }} шт.</span></div>
+    {% if integrations %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Название</th><th>Источник</th><th>CRM</th><th>Статус</th><th>Последняя проверка</th><th>Действия</th></tr>
+          </thead>
+          <tbody>
+          {% for item in integrations %}
+            <tr>
+              <td>
+                <strong>{{ item.name }}</strong>
+                <div class="muted small mono">{{ item.id }}</div>
+              </td>
+              <td>{{ source_map.get(item.source_id|string).name if source_map.get(item.source_id|string) else "—" }}</td>
+              <td><code>{{ item.crm_type }}</code></td>
+              <td>{{ badge(item.status) }}</td>
+              <td>
+                {{ item.last_check_at|dt }}
+                {% if item.last_check_status %}
+                  <div>{{ badge(item.last_check_status) }}</div>
+                {% endif %}
+                {% if item.last_check_details %}
+                  <details class="details">
+                    <summary>Детали</summary>
+                    <pre class="code-block code-small">{{ item.last_check_details|pretty_json }}</pre>
+                  </details>
+                {% endif %}
+              </td>
+              <td>
+                {% if 'integrations.write' in permissions %}
+                  <form method="post" action="/app/integrations/{{ item.id }}/test" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="button button-ghost button-small">Проверить</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% if item.mapping %}
+              <tr class="subrow">
+                <td colspan="6">
+                  <details class="details">
+                    <summary>Маппинг полей</summary>
+                    <pre class="code-block code-small">{{ item.mapping|pretty_json }}</pre>
+                  </details>
+                </td>
+              </tr>
+            {% endif %}
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {{ empty("Интеграции не настроены.") }}
+    {% endif %}
+  </section>
+
+  <div class="two-column">
+    {% if 'integrations.write' in permissions %}
+      <section class="card">
+        <div class="card-head"><h2>Новая интеграция</h2></div>
+        <form method="post" action="/app/integrations" class="stack">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>
+            <span>Название</span>
+            <input type="text" name="name" maxlength="200" required placeholder="Например, Сайт → CRM">
+          </label>
+          <label>
+            <span>Источник</span>
+            <select name="source_id" required>
+              {% for source in sources %}
+                <option value="{{ source.id }}">{{ source.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            <span>CRM</span>
+            <select name="crm_type" required>
+              <option value="emulator">CRM-эмулятор (учебный контур)</option>
+              <option value="amocrm" disabled>amoCRM — доступ не подтверждён</option>
+            </select>
+          </label>
+          <label>
+            <span>Маппинг (JSON)</span>
+            <textarea name="mapping" rows="7" spellcheck="false" class="mono">{}</textarea>
+          </label>
+          <button type="submit" class="button button-primary">Создать интеграцию</button>
+        </form>
+      </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-head"><h2>Границы ответственности</h2></div>
+      <div class="prose">
+        <p>LeadGuard подтверждает приём заявки и сверяет её с CRM. Он не заменяет CRM и не гарантирует бизнес-обработку лида.</p>
+        <p>Если CRM приняла заявку, но ответ потерян, статус остаётся <strong>UNKNOWN</strong>. Повтор выполняется только после сверки, чтобы не создать дубль.</p>
+        <p class="muted">amoCRM отмечена как недоступная: для реального адаптера нужны документация, тестовый аккаунт и подтверждённые права. Демонстрация использует собственный эмулятор.</p>
+      </div>
+    </section>
+  </div>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Подписанные события, ротация секретов и проверка приёма заявок.</p>{% endblock %}
+{% block content %}
+  {% if created_secret %}
+    <div class="alert alert-success secret-alert" role="status">
+      <div>
+        <strong>Источник «{{ created_name }}» создан.</strong>
+        <p>Секрет показывается один раз. Сохраните его в защищённом хранилище; в базе хранится только ссылка.</p>
+      </div>
+      <div class="secret-row">
+        <input id="new-source-secret" type="text" value="{{ created_secret }}" readonly aria-label="Новый секрет источника">
+        <button type="button" class="button button-ghost button-small" data-copy-target="new-source-secret">Копировать</button>
+      </div>
+    </div>
+  {% endif %}
+  {% if rotate_secret %}
+    <div class="alert alert-warning secret-alert" role="status">
+      <div>
+        <strong>Секрет источника «{{ rotate_name }}» обновлён.</strong>
+        <p>Старый секрет больше не принимается. Обновите настройки отправителя.</p>
+      </div>
+      <div class="secret-row">
+        <input id="rotated-source-secret" type="text" value="{{ rotate_secret }}" readonly aria-label="Обновлённый секрет источника">
+        <button type="button" class="button button-ghost button-small" data-copy-target="rotated-source-secret">Копировать</button>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="two-column two-column-wide">
+    <section class="card">
+      <div class="card-head"><h2>Источники</h2><span class="muted small">{{ sources|length }} шт.</span></div>
+      {% if sources %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Название</th><th>Тип</th><th>Статус</th><th>Последнее событие</th><th>Интеграции</th><th>Действия</th></tr>
+            </thead>
+            <tbody>
+            {% for source in sources %}
+              <tr>
+                <td>
+                  <strong>{{ source.name }}</strong>
+                  <div class="muted small mono">{{ source.id }}</div>
+                </td>
+                <td>{{ source.type }}</td>
+                <td>{{ badge(source.status) }}</td>
+                <td>{{ source.last_seen_at|dt }}</td>
+                <td>{{ integration_counts.get(source.id|string, 0) }}</td>
+                <td>
+                  <div class="inline-actions">
+                    <form method="post" action="/app/sources/{{ source.id }}/test" class="inline-form">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <button type="submit" class="button button-ghost button-small">Тест</button>
+                    </form>
+                    <form method="post" action="/app/sources/{{ source.id }}/rotate" class="inline-form" data-confirm="Выпустить новый секрет? Старый перестанет работать.">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <button type="submit" class="button button-ghost button-small">Ротация</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty("Источников пока нет.") }}
+      {% endif %}
+    </section>
+
+    {% if 'sources.write' in permissions %}
+      <section class="card">
+        <div class="card-head"><h2>Новый источник</h2></div>
+        <form method="post" action="/app/sources" class="stack">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>
+            <span>Название</span>
+            <input type="text" name="name" maxlength="200" required placeholder="Например, Сайт: форма заявки">
+          </label>
+          <label>
+            <span>Тип</span>
+            <select name="source_type" required>
+              <option value="web_form">Веб-форма</option>
+              <option value="backend">Backend / партнёрский API</option>
+              <option value="simulator">Симулятор</option>
+            </select>
+          </label>
+          <p class="muted small">После создания платформа выдаст секрет один раз. Источник отправляет HMAC-подписанный POST в <code>/api/v1/ingest/&lt;source_id&gt;</code>.</p>
+          <button type="submit" class="button button-primary">Создать источник</button>
+        </form>
+      </section>
+    {% endif %}
+  </div>
+
+  <section class="card">
+    <div class="card-head"><h2>Как подключить источник</h2></div>
+    <div class="prose">
+      <ol>
+        <li>Создайте источник и сохраните выданный секрет.</li>
+        <li>Подпишите тело запроса: HMAC-SHA256 от строки <code>timestamp + "." + body</code>.</li>
+        <li>Передайте заголовки <code>X-LeadGuard-Timestamp</code> и <code>X-LeadGuard-Signature</code>.</li>
+        <li>Используйте стабильный <code>source_event_id</code>: повтор того же события идемпотентен.</li>
+      </ol>
+      <p class="muted">Секреты не попадают в журналы и аудит. Для production настройте <code>env:</code> или <code>lockbox:</code> хранилище.</p>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Синтетические заявки и управляемые отказы CRM-эмулятора.</p>{% endblock %}
+{% block content %}
+  <div class="alert alert-warning">
+    Демо-лаборатория доступна только вне production. Все заявки синтетические и помечены как <code>synthetic</code>.
+    Сценарии отказов действуют на общий учебный CRM-эмулятор, поэтому не используйте их во время параллельной демонстрации другой компании.
+  </div>
+
+  <div class="two-column two-column-wide">
+    <section class="card">
+      <div class="card-head"><h2>Сгенерировать заявки</h2></div>
+      <form method="post" action="/app/demo/generate" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>
+          <span>Источник</span>
+          <select name="source_id" required>
+            {% for source in sources %}
+              <option value="{{ source.id }}">{{ source.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Количество</span>
+          <input type="number" name="count" value="5" min="1" max="100" required>
+        </label>
+        <p class="muted small">Заявки проходят реальный путь приёма: HMAC-подпись, идемпотентность, outbox и доставка в CRM-эмулятор.</p>
+        <button type="submit" class="button button-primary" {% if not sources %}disabled{% endif %}>Сгенерировать</button>
+      </form>
+      {% if not sources %}
+        <p class="muted small">Сначала создайте источник.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Состояние эмулятора</h2>{% if state %}<span class="muted small">онлайн</span>{% endif %}</div>
+      {% if state_error %}
+        <div class="alert alert-error">{{ state_error }}</div>
+      {% elif state %}
+        <dl class="definition-list">
+          <dt>Сделок в эмуляторе</dt><dd>{{ state.leads }}</dd>
+          <dt>Активные отказы</dt>
+          <dd>
+            {% if state.faults %}
+              {% for scope, fault in state.faults.items() %}<span class="chip mono">{{ scope }} → {{ fault }}</span>{% endfor %}
+            {% else %}<span class="muted">нет</span>{% endif %}
+          </dd>
+        </dl>
+        {% if state.counters %}
+          <details class="details">
+            <summary>Счётчики операций</summary>
+            <pre class="code-block code-small">{{ state.counters|pretty_json }}</pre>
+          </details>
+        {% endif %}
+      {% else %}
+        {{ empty("CRM-эмулятор недоступен.") }}
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-head"><h2>Сценарии отказов</h2></div>
+    <div class="scenario-grid">
+      {% for scenario in scenarios %}
+        <article class="catalog-item">
+          <h3>{{ scenario.label }}</h3>
+          <p class="mono small">{{ scenario.code }}</p>
+          <form method="post" action="/app/demo/fault" class="inline-form" data-confirm="Включить сценарий {{ scenario.label }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="scenario" value="{{ scenario.code }}">
+            <button type="submit" class="button button-ghost button-small">Включить</button>
+          </form>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Сброс</h2></div>
+    <div class="prose">
+      <p>Сброс удаляет сделки эмулятора, активные отказы и счётчики. Заявки и журнал LeadGuard в PostgreSQL не удаляются: это позволяет безопасно повторять демонстрацию.</p>
+    </div>
+    <form method="post" action="/app/demo/reset" class="inline-form" data-confirm="Сбросить состояние CRM-эмулятора?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="button button-danger">Сбросить эмулятор</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Как читать сценарии</h2></div>
+    <div class="prose">
+      <ul>
+        <li><code>timeout_after_create</code> — CRM создала сделку, но ответ потерян. LeadGuard обязан оставить <strong>UNKNOWN</strong> и сначала выполнить сверку.</li>
+        <li><code>verify_missing</code> / <code>verify_mismatch</code> — сверка не находит сделку или находит расхождение; автоматический повтор блокируется.</li>
+        <li><code>auth_401</code>, <code>rate_429</code>, <code>server_error</code> — контролируемые отказы для проверки классификации и инцидентов.</li>
+      </ul>
+    </div>
+  </section>
+{% endblock %}

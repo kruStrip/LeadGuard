@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Вход · LeadGuard</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="login-body">
+  <main class="login-layout">
+    <section class="login-intro">
+      <div class="brand brand-large">
+        <span class="brand-mark" aria-hidden="true">LG</span>
+        <span>
+          <strong>LeadGuard</strong>
+          <small>надёжность передачи заявок в CRM</small>
+        </span>
+      </div>
+      <h1>Контроль каждой заявки — от источника до подтверждения в CRM.</h1>
+      <p class="login-lead">
+        Идемпотентный приём, журнал событий, повторная доставка, сверка с CRM,
+        инциденты и аудит. Платформа не подменяет CRM, а гарантирует, что потерянная
+        заявка будет обнаружена и восстановлена.
+      </p>
+      <ul class="feature-list">
+        <li>Подписанные события источников и защита от дублей</li>
+        <li>Разделение данных компаний на уровне приложения и PostgreSQL</li>
+        <li>Прозрачные статусы: доставлено, ошибка, неизвестно, ручная проверка</li>
+      </ul>
+    </section>
+
+    <section class="login-card" aria-labelledby="login-title">
+      <h2 id="login-title">Вход в систему</h2>
+      {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+      <form method="post" action="/app/login" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>
+          <span>Логин</span>
+          <input type="text" name="login" value="{{ login_value }}" autocomplete="username" required autofocus>
+        </label>
+        <label>
+          <span>Пароль</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="button button-primary button-wide">Войти</button>
+      </form>
+      {% if app_env != 'production' %}
+        <div class="login-note">
+          <strong>Демонстрационный контур</strong>
+          <p>Логин <code>owner</code>, пароль <code>LeadGuard-demo-2026!</code>. Все данные синтетические.</p>
+        </div>
+      {% endif %}
+      <p class="muted small">Сессия хранится в HttpOnly cookie. Не передавайте пароль третьим лицам.</p>
+    </section>
+  </main>
+</body>
+</html>

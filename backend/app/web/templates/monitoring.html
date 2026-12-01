@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Свежесть проверок, очередь доставки, worker и независимый fallback-журнал.</p>{% endblock %}
+{% block heading_actions %}
+  <form method="post" action="/app/monitoring/run" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="button button-primary">Выполнить проверки</button>
+  </form>
+{% endblock %}
+{% block content %}
+  <section class="stat-grid compact">
+    <div class="stat"><div class="stat-label">Норма</div><div class="stat-value tone-ok">{{ overview.counts.OK }}</div></div>
+    <div class="stat"><div class="stat-label">Неизвестно</div><div class="stat-value tone-warn">{{ overview.counts.UNKNOWN }}</div></div>
+    <div class="stat"><div class="stat-label">Сбой</div><div class="stat-value tone-danger">{{ overview.counts.FAIL }}</div></div>
+    <div class="stat"><div class="stat-label">Сформировано</div><div class="stat-value stat-value-small">{{ overview.generated_at|dt }}</div></div>
+  </section>
+
+  {% if overview.unknown_reason %}
+    <div class="alert alert-warning">Есть проверки без свежего результата: {{ overview.unknown_reason }}. Статус «неизвестно» не считается нормой.</div>
+  {% endif %}
+
+  <section class="card">
+    <div class="card-head"><h2>Результаты проверок</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Проверка</th><th>Статус</th><th>Проверено</th><th>Возраст</th><th>Свежесть</th><th>Детали</th></tr></thead>
+        <tbody>
+        {% for check in overview.checks %}
+          <tr>
+            <td><strong>{{ check.label }}</strong><div class="muted small mono">{{ check.check_type }}</div></td>
+            <td>{{ badge(check.status) }}{% if check.stale %}<div class="muted small">устарело</div>{% endif %}</td>
+            <td class="nowrap">{{ check.checked_at|dt }}</td>
+            <td>{{ check.age_seconds|seconds }}</td>
+            <td>{{ check.freshness_seconds|seconds }}</td>
+            <td>
+              {% if check.details %}
+                <details class="details"><summary>Открыть</summary><pre class="code-block code-small">{{ check.details|pretty_json }}</pre></details>
+              {% else %}<span class="muted">—</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>История проверок</h2><span class="muted small">Последние {{ history|length }}</span></div>
+    {% if history %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Тип</th><th>Статус</th><th>Время</th><th>Длительность</th><th>Ссылка на доказательство</th></tr></thead>
+          <tbody>
+          {% for check in history %}
+            <tr>
+              <td><code>{{ check.check_type }}</code></td>
+              <td>{{ badge(check.status) }}</td>
+              <td class="nowrap">{{ check.checked_at|dt }}</td>
+              <td>{{ (check.duration_ms / 1000 if check.duration_ms else None)|seconds }}</td>
+              <td class="mono small">{{ check.evidence_ref or "—" }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {{ empty("История проверок пуста.") }}
+    {% endif %}
+  </section>
+{% endblock %}

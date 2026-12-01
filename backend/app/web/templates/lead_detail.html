@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}
+  <p class="page-subtitle">
+    Trace ID <span class="mono">{{ lead.trace_id }}</span> · получена {{ lead.received_at|dt }}
+  </p>
+{% endblock %}
+{% block heading_actions %}
+  <div class="button-row">
+    {% if 'leads.verify' in permissions %}
+      <form method="post" action="/app/leads/{{ lead.id }}/verify" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="button button-ghost">Сверить с CRM</button>
+      </form>
+    {% endif %}
+    {% if 'leads.retry' in permissions %}
+      <form method="post" action="/app/leads/{{ lead.id }}/retry" class="inline-form" data-confirm="Запланировать повторную доставку этой заявки?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="verify_first" value="1">
+        <button type="submit" class="button button-primary">Повторить доставку</button>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}
+{% block content %}
+  <section class="detail-grid">
+    <div class="card">
+      <div class="card-head"><h2>Состояние</h2>{{ badge(lead.status) }}</div>
+      <dl class="definition-list">
+        <dt>Статус</dt><dd>{{ lead.status|status_label }}</dd>
+        <dt>Интеграция</dt><dd>{{ integration_name }}</dd>
+        <dt>Источник</dt><dd>{{ source_name }}</dd>
+        <dt>Событие источника</dt><dd class="mono">{{ lead.source_event_id }}</dd>
+        <dt>Получена</dt><dd>{{ lead.received_at|dt }}</dd>
+        <dt>Доставлена</dt><dd>{{ lead.delivered_at|dt }}</dd>
+        <dt>Последняя сверка</dt><dd>{{ lead.last_verified_at|dt }}</dd>
+        <dt>Статус сверки</dt><dd>{{ lead.verification_status|status_label }}</dd>
+        <dt>Попыток</dt><dd>{{ lead.attempt_count }}</dd>
+        <dt>Версия</dt><dd>{{ lead.version }}</dd>
+      </dl>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>CRM</h2></div>
+      <dl class="definition-list">
+        <dt>CRM ID</dt>
+        <dd>{% if lead.crm_id %}<span class="mono">{{ lead.crm_id }}</span>{% else %}<span class="muted">не подтверждён</span>{% endif %}</dd>
+        <dt>Ссылка</dt>
+        <dd>
+          {% set link = lead.crm_link|safe_url %}
+          {% if link %}<a href="{{ link }}" rel="noopener noreferrer" target="_blank">Открыть в CRM</a>{% else %}<span class="muted">—</span>{% endif %}
+        </dd>
+        {% if lead.failure_code %}
+          <dt>Код ошибки</dt><dd><code>{{ lead.failure_code }}</code></dd>
+          <dt>Причина</dt><dd>{{ lead.failure_reason }}</dd>
+        {% endif %}
+      </dl>
+      {% if lead.status == 'UNKNOWN' %}
+        <div class="alert alert-warning">Ответ CRM не получен. Повторная отправка без сверки может создать дубль, поэтому первым шагом выполняется сверка.</div>
+      {% elif lead.status == 'MANUAL_REVIEW' %}
+        <div class="alert alert-warning">Заявка требует решения оператора: автоматическая повторная отправка ограничена.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Данные заявки</h2>
+      <span class="muted small">Payload доступен только ролям с правом просмотра контактов</span>
+    </div>
+    {% if lead.payload %}
+      <pre class="code-block">{{ lead.payload|pretty_json }}</pre>
+    {% else %}
+      <p class="muted">Содержимое скрыто для вашей роли.</p>
+      {% if lead.payload_fields %}
+        <p>Доступные имена полей: <span class="mono">{{ lead.payload_fields|join(", ") }}</span></p>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Хронология</h2><span class="muted small">{{ timeline|length }} событий</span></div>
+    {% if timeline %}
+      <ol class="timeline">
+        {% for item in timeline %}
+          <li>
+            <div class="timeline-marker tone-{{ item.result|status_tone }}" aria-hidden="true"></div>
+            <div class="timeline-body">
+              <div class="timeline-head">
+                <strong>{{ item.title }}</strong>
+                <span class="muted small">{{ item.at|dt }}</span>
+              </div>
+              <div class="muted small">{{ item.component }} · {{ item.result|status_label }}</div>
+              {% if item.details %}
+                <details class="details">
+                  <summary>Детали</summary>
+                  <pre class="code-block code-small">{{ item.details|pretty_json }}</pre>
+                </details>
+              {% endif %}
+            </div>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      {{ empty("События по заявке отсутствуют.") }}
+    {% endif %}
+  </section>
+
+  <div class="two-column">
+    <section class="card">
+      <div class="card-head"><h2>Попытки доставки</h2></div>
+      {% if attempts %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>№</th><th>Начало</th><th>HTTP</th><th>Результат</th><th>Ошибка</th><th>Длительность</th></tr></thead>
+            <tbody>
+            {% for attempt in attempts %}
+              <tr>
+                <td>{{ attempt.attempt_no }}</td>
+                <td class="nowrap">{{ attempt.started_at|dt }}</td>
+                <td>{{ attempt.http_code or "—" }}</td>
+                <td>{{ attempt.outcome|status_label }}</td>
+                <td>{{ attempt.error_code or "—" }}</td>
+                <td>{{ (attempt.duration_ms / 1000 if attempt.duration_ms else None)|seconds }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty("Попыток доставки ещё не было.") }}
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Связанные инциденты</h2></div>
+      {% if linked_incidents %}
+        <ul class="item-list">
+          {% for incident in linked_incidents %}
+            <li>
+              <div class="item-main">
+                <a href="/app/incidents/{{ incident.id }}">{{ incident.title }}</a>
+                <div class="muted small">{{ incident.category }} · {{ incident.opened_at|dt }}</div>
+              </div>
+              {{ badge(incident.status) }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        {{ empty("Заявка не связана с инцидентами.") }}
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

@@ -1,0 +1,112 @@
+groups:
+  - name: leadguard-availability
+    rules:
+      - alert: LeadGuardApiDown
+        expr: up{job="leadguard-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: leadguard
+        annotations:
+          summary: "LeadGuard API is not scrapeable"
+          description: "The API target has been down for 2 minutes. Check systemd and Nginx, then use the local smoke test."
+
+      - alert: LeadGuardReadinessFailing
+        expr: probe_success{job="leadguard-ready"} == 0
+        for: 3m
+        labels:
+          severity: critical
+          service: leadguard
+        annotations:
+          summary: "LeadGuard readiness probe failed"
+          description: "The application cannot reach PostgreSQL or its storage backend."
+
+  - name: leadguard-delivery
+    rules:
+      - alert: LeadGuardQueueBacklog
+        expr: leadguard_queue_pending > 50
+        for: 10m
+        labels:
+          severity: warning
+          service: leadguard
+        annotations:
+          summary: "Outbox backlog is growing"
+          description: "More than 50 outbox jobs are pending for 10 minutes. Check publisher and delivery workers."
+
+      - alert: LeadGuardOldestQueueItem
+        expr: leadguard_queue_oldest_ready_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+          service: leadguard
+        annotations:
+          summary: "Oldest ready outbox item is older than 5 minutes"
+          description: "Delivery throughput or the CRM may be degraded."
+
+      - alert: LeadGuardUnknownDelivery
+        expr: increase(leadguard_delivery_outcomes_total{outcome="unknown"}[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: leadguard
+        annotations:
+          summary: "Ambiguous delivery outcomes detected"
+          description: "Reconciliation must confirm these leads before any retry. Inspect incidents and delivery attempts."
+
+      - alert: LeadGuardOpenSev1Incident
+        expr: leadguard_open_incidents{severity="SEV1"} > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: leadguard
+        annotations:
+          summary: "An open SEV1 incident exists"
+          description: "Open the incident page, read facts and hypotheses, and do not retry blindly."
+
+  - name: leadguard-workers
+    rules:
+      - alert: LeadGuardWorkerHeartbeatStale
+        expr: time() - leadguard_worker_last_heartbeat_timestamp > 180
+        for: 2m
+        labels:
+          severity: critical
+          service: leadguard
+        annotations:
+          summary: "A LeadGuard worker heartbeat is stale"
+          description: "A publisher, delivery, checks or reconciliation worker stopped reporting for more than 3 minutes."
+
+      - alert: LeadGuardCheckStale
+        expr: leadguard_check_freshness_seconds > 900
+        for: 5m
+        labels:
+          severity: warning
+          service: leadguard
+        annotations:
+          summary: "Platform check results are stale"
+          description: "The checks worker has not produced fresh evidence. Do not treat stale results as healthy."
+
+      - alert: LeadGuardReconciliationStale
+        expr: time() - leadguard_reconciliation_last_run_timestamp > 900
+        for: 5m
+        labels:
+          severity: warning
+          service: leadguard
+        annotations:
+          summary: "Reconciliation has not run recently"
+          description: "Unknown delivery outcomes must not accumulate without verification."
+
+  - name: leadguard-errors
+    rules:
+      - alert: LeadGuardServerErrorRate
+        expr: |
+          sum(rate(leadguard_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(leadguard_http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: leadguard
+        annotations:
+          summary: "More than 5% of HTTP responses are 5xx"
+          description: "Inspect structured logs by request_id and the readiness endpoint."

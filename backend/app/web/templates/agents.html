@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Пять ролей, только чтение данных своей компании и проверяемые источники ответа.</p>{% endblock %}
+{% block content %}
+  <div class="two-column two-column-wide">
+    <section class="card">
+      <div class="card-head"><h2>Запрос к ассистенту</h2></div>
+      <form method="post" action="/app/agents/ask" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>
+          <span>Роль ассистента</span>
+          <select name="agent" required>
+            {% for item in catalog %}
+              <option value="{{ item.code }}" {% if form and form.agent == item.code %}selected{% endif %}>{{ item.title }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Вопрос</span>
+          <textarea name="question" rows="4" maxlength="2000" required placeholder="Например: какие проверки сейчас не в норме и что проверить первым?">{{ form.question if form else "" }}</textarea>
+        </label>
+        <div class="form-row">
+          <label>
+            <span>ID инцидента (необязательно)</span>
+            <input type="text" name="incident_id" value="{{ form.incident_id if form else '' }}" placeholder="UUID">
+          </label>
+          <label>
+            <span>ID заявки (необязательно)</span>
+            <input type="text" name="lead_id" value="{{ form.lead_id if form else '' }}" placeholder="UUID">
+          </label>
+        </div>
+        <button type="submit" class="button button-primary">Спросить</button>
+      </form>
+      {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+      {% if result %}
+        <article class="agent-answer">
+          <div class="card-head">
+            <h3>{{ result.agent_title }}</h3>
+            {{ badge(result.status) }}
+          </div>
+          <div class="answer-text">{{ result.answer }}</div>
+          <p class="muted small">Данные на {{ result.data_as_of|dt }}. Вызовы инструментов: {{ result.tool_calls|length }}.</p>
+          {% if result.tool_calls %}
+            <details class="details">
+              <summary>Какие инструменты использованы</summary>
+              <pre class="code-block code-small">{{ result.tool_calls|pretty_json }}</pre>
+            </details>
+          {% endif %}
+        </article>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Каталог ролей</h2></div>
+      <div class="agent-catalog">
+        {% for item in catalog %}
+          <article class="catalog-item">
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.description }}</p>
+            <div class="chip-row">
+              {% for tool in item.tools %}<span class="chip mono">{{ tool }}</span>{% endfor %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+      <p class="muted small">По умолчанию используется детерминированный адаптер: ответ строится только по результатам инструментов. Модель не получает права менять данные.</p>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-head"><h2>История запросов</h2><span class="muted small">{{ history|length }}</span></div>
+    {% if history %}
+      <div class="history-list">
+        {% for run in history %}
+          <details class="history-item">
+            <summary>
+              <span><strong>{{ run.agent_title }}</strong> · {{ run.question|truncate(100) }}</span>
+              <span class="muted small">{{ run.created_at|dt }} · {{ run.status|status_label }}</span>
+            </summary>
+            <div class="answer-text">{{ run.answer }}</div>
+            <p class="muted small">Данные на {{ run.data_as_of|dt }}.</p>
+          </details>
+        {% endfor %}
+      </div>
+    {% else %}
+      {{ empty("Запросов ещё не было.") }}
+    {% endif %}
+  </section>
+{% endblock %}

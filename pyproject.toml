@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leadguard"
+version = "0.1.0"
+description = "LeadGuard - reliability control for lead-to-CRM integrations"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi~=0.165",
+  "uvicorn[standard]~=0.38",
+  "sqlalchemy~=2.1",
+  "psycopg[binary]~=3.3",
+  "alembic~=1.20",
+  "pydantic~=2.14",
+  "pydantic-settings~=2.11",
+  "argon2-cffi~=25.1",
+  "itsdangerous~=2.2",
+  "jinja2~=3.1",
+  "python-multipart~=0.0.20",
+  "httpx~=0.28",
+  "prometheus-client~=0.23",
+  "boto3~=1.40",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest~=8.4",
+  "pytest-cov~=7.0",
+  "ruff~=0.14",
+  "mypy~=1.18",
+  "types-boto3~=1.40",
+]
+
+[tool.setuptools]
+package-dir = { "" = "backend" }
+packages = ["app", "app.core", "app.db", "app.api", "app.api.routers", "app.modules", "app.adapters", "app.adapters.crm", "app.workers", "app.web", "app.modules.identity", "app.modules.tenancy", "app.modules.sources", "app.modules.ingestion", "app.modules.delivery", "app.modules.reconciliation", "app.modules.incidents", "app.modules.documents", "app.modules.analytics", "app.modules.agents", "app.modules.audit", "app.modules.notifications", "app.modules.monitoring", "app.modules.demo", "app.modules.events", "app.modules.outbox", "app.modules.diagnostics", "app.modules.leads"]
+
+[tool.setuptools.package-data]
+"app.web" = ["templates/*.html", "static/*.css", "static/*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["backend"]
+addopts = "-q --strict-markers"
+markers = [
+  "integration: requires PostgreSQL",
+  "contract: CRM adapter contract",
+  "e2e: browser end-to-end",
+  "performance: load test",
+]
+filterwarnings = ["ignore::DeprecationWarning:argon2.*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["backend", "tests"]
+exclude = ["migrations/versions", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4", "SIM", "RUF"]
+ignore = ["B008", "RUF012", "RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+files = ["backend/app"]
+ignore_missing_imports = true
+disable_error_code = ["import-untyped"]
+warn_unused_ignores = false
+
+[tool.coverage.run]
+source = ["backend/app"]
+omit = ["*/migrations/*"]

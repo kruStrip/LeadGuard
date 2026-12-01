@@ -1,0 +1,15 @@
+{% macro badge(value) -%}
+<span class="badge badge-{{ value|status_tone }}">{{ value|status_label }}</span>
+{%- endmacro %}
+
+{% macro stat(label, value, hint="") -%}
+<div class="stat">
+  <div class="stat-label">{{ label }}</div>
+  <div class="stat-value">{{ value }}</div>
+  {% if hint %}<div class="stat-hint">{{ hint }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro empty(text) -%}
+<div class="empty-state">{{ text }}</div>
+{%- endmacro %}

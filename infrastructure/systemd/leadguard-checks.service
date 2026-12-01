@@ -1,0 +1,29 @@
+[Unit]
+Description=LeadGuard autonomous platform checks
+After=network-online.target leadguard-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=leadguard
+Group=leadguard
+WorkingDirectory=/opt/leadguard
+EnvironmentFile=/etc/leadguard/leadguard.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/leadguard/.venv/bin/python -m app.cli worker checks
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/leadguard /var/log/leadguard
+
+[Install]
+WantedBy=multi-user.target

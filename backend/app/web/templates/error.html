@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Ошибка · LeadGuard</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="login-body">
+  <main class="error-card">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">LG</span>
+      <span><strong>LeadGuard</strong><small>контроль доставки заявок</small></span>
+    </div>
+    <div class="error-code">{{ status }}</div>
+    <h1>{{ message }}</h1>
+    <p class="muted">Код: {{ code }}</p>
+    {% if request_id %}<p class="muted small">Идентификатор запроса: <code>{{ request_id }}</code></p>{% endif %}
+    <div class="button-row">
+      <a class="button button-primary" href="/app">Вернуться в приложение</a>
+      {% if user %}<a class="button button-ghost" href="/app/notifications">Уведомления</a>{% endif %}
+    </div>
+  </main>
+</body>
+</html>

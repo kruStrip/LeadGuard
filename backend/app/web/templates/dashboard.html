@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, stat, empty %}
+{% block content %}
+  {% if summary %}
+    <section class="stat-grid">
+      {{ stat("Заявок за 7 дней", summary.total, "Когорта по received_at") }}
+      {{ stat("Доставлено", summary.delivered, "Статус DELIVERED") }}
+      {{ stat("Требуют внимания", summary.failed + summary.unknown + summary.manual_review, "Ошибки, неизвестные и ручная проверка") }}
+      {{ stat("Доля доставки", summary.delivery_rate|percent, "По завершённым и текущим статусам") }}
+      {{ stat("P95 доставки", summary.p95_latency_seconds|seconds, "От приёма до подтверждения") }}
+      {{ stat("Открытые инциденты", summary.open_incidents, "OPEN / INVESTIGATING / MITIGATED") }}
+    </section>
+  {% elif status_counts %}
+    <section class="stat-grid">
+      {% for row in status_counts[:6] %}
+        <div class="stat">
+          <div class="stat-label">{{ row.status|status_label }}</div>
+          <div class="stat-value">{{ row.count }}</div>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  <div class="two-column">
+    <section class="card">
+      <div class="card-head">
+        <h2>Последние заявки</h2>
+        {% if 'leads.read' in permissions %}<a href="/app/leads" class="text-link">Все заявки</a>{% endif %}
+      </div>
+      {% if recent_leads %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Получена</th><th>Заявка</th><th>Статус</th><th>Попытки</th></tr></thead>
+            <tbody>
+            {% for lead in recent_leads %}
+              <tr>
+                <td class="nowrap">{{ lead.received_at|dt }}</td>
+                <td>
+                  {% if 'leads.read' in permissions or 'leads.metadata' in permissions %}
+                    <a href="/app/leads/{{ lead.id }}" class="mono">{{ lead.trace_id[:12] }}</a>
+                  {% else %}
+                    <span class="mono">{{ lead.trace_id[:12] }}</span>
+                  {% endif %}
+                  {% if lead.payload and lead.payload.name %}<div class="muted small">{{ lead.payload.name }}</div>{% endif %}
+                </td>
+                <td>{{ badge(lead.status) }}</td>
+                <td>{{ lead.attempt_count }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty("Заявок пока нет. Создайте тестовую заявку в демо-лаборатории.") }}
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Открытые инциденты</h2>
+        {% if 'incidents.read' in permissions %}<a href="/app/incidents" class="text-link">Все инциденты</a>{% endif %}
+      </div>
+      {% if open_incidents %}
+        <ul class="item-list">
+          {% for incident in open_incidents %}
+            <li>
+              <div class="item-main">
+                <a href="/app/incidents/{{ incident.id }}">{{ incident.title }}</a>
+                <div class="muted small">{{ incident.category }} · {{ incident.occurrence_count }} событий</div>
+              </div>
+              {{ badge(incident.severity) }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        {{ empty("Открытых инцидентов нет.") }}
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="two-column">
+    <section class="card">
+      <div class="card-head">
+        <h2>Состояние проверок</h2>
+        {% if 'monitoring.read' in permissions %}<a href="/app/monitoring" class="text-link">Мониторинг</a>{% endif %}
+      </div>
+      {% if monitoring %}
+        <div class="check-strip">
+          <div class="check-pill tone-ok"><strong>{{ monitoring.counts.OK }}</strong><span>норма</span></div>
+          <div class="check-pill tone-warn"><strong>{{ monitoring.counts.UNKNOWN }}</strong><span>неизвестно</span></div>
+          <div class="check-pill tone-danger"><strong>{{ monitoring.counts.FAIL }}</strong><span>сбой</span></div>
+        </div>
+        <p class="muted small">Проверка без свежего результата показывается как «неизвестно», а не как норма. Сформировано {{ monitoring.generated_at|dt }}.</p>
+      {% else %}
+        <p class="muted">Раздел мониторинга недоступен для вашей роли.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Уведомления</h2>
+        <a href="/app/notifications" class="text-link">Все уведомления</a>
+      </div>
+      {% if notifications %}
+        <ul class="item-list">
+          {% for item in notifications %}
+            <li>
+              <div class="item-main">
+                <strong>{{ item.title }}</strong>
+                <div class="muted small">{{ item.created_at|dt }}</div>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        {{ empty("Непрочитанных уведомлений нет.") }}
+      {% endif %}
+    </section>
+  </div>
+
+  {% if status_counts %}
+    <section class="card">
+      <div class="card-head"><h2>Заявки по статусам</h2></div>
+      <div class="status-grid">
+        {% for row in status_counts %}
+          <div class="status-cell">
+            {{ badge(row.status) }}
+            <strong>{{ row.count }}</strong>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

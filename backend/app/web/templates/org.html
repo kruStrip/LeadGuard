@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Состав компании, роли и минимально необходимые права.</p>{% endblock %}
+{% block content %}
+  <section class="detail-grid">
+    <div class="card">
+      <div class="card-head"><h2>Компания</h2>{{ badge(company.status) }}</div>
+      <dl class="definition-list">
+        <dt>Название</dt><dd>{{ company.name }}</dd>
+        <dt>Псевдоним</dt><dd class="mono">{{ company.company_alias }}</dd>
+        <dt>Статус</dt><dd>{{ company.status|status_label }}</dd>
+        <dt>CPL</dt><dd>{{ company.cpl_rub|rub }}</dd>
+        <dt>Участников</dt><dd>{{ members|length }}</dd>
+      </dl>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Роли и права</h2></div>
+      <div class="prose">
+        <p><strong>Владелец</strong> — полный доступ, управление участниками и ролями.</p>
+        <p><strong>Поддержка</strong> — заявки, интеграции, инциденты и повторная доставка.</p>
+        <p><strong>Инженер</strong> — источники, интеграции, мониторинг и диагностика.</p>
+        <p><strong>Аналитик</strong> — только чтение метаданных и отчётов; контакты скрыты.</p>
+        <p><strong>ИБ</strong> — аудит, инциденты и проверки безопасности без изменения данных.</p>
+        {% if 'members.write' in permissions %}
+          <p class="muted small">Последнего владельца нельзя понизить: платформа проверит это в PostgreSQL и вернёт понятную ошибку.</p>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Участники</h2><span class="muted small">{{ members|length }} чел.</span></div>
+    {% if members %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Участник</th><th>Логин</th><th>E-mail</th><th>Роль</th><th>Статус</th>{% if 'members.write' in permissions %}<th>Изменить роль</th>{% endif %}</tr>
+          </thead>
+          <tbody>
+          {% for member in members %}
+            <tr>
+              <td><strong>{{ member.full_name or "—" }}</strong></td>
+              <td class="mono">{{ member.login }}</td>
+              <td>{{ member.email or "—" }}</td>
+              <td>{{ member.role|role_label }}</td>
+              <td>{{ badge(member.status) }}</td>
+              {% if 'members.write' in permissions %}
+                <td>
+                  <form method="post" action="/app/org/{{ member.user_id }}/role" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <label class="sr-only" for="role-{{ member.user_id }}">Роль участника {{ member.login }}</label>
+                    <select id="role-{{ member.user_id }}" name="role">
+                      {% for role in roles %}
+                        <option value="{{ role.code }}" {% if role.code == member.role %}selected{% endif %}>{{ role.name }}</option>
+                      {% endfor %}
+                    </select>
+                    <button type="submit" class="button button-ghost button-small" data-confirm="Изменить роль участника {{ member.login }}?">Сохранить</button>
+                  </form>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {{ empty("В компании нет участников.") }}
+    {% endif %}
+  </section>
+{% endblock %}

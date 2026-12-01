@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Неизменяемый журнал действий: кто, что и когда сделал в активной компании.</p>{% endblock %}
+{% block content %}
+  <section class="card filter-card">
+    <form method="get" action="/app/audit" class="filters">
+      <label>
+        <span>Действие</span>
+        <select name="action">
+          <option value="">Все действия</option>
+          {% for item in actions %}
+            <option value="{{ item }}" {% if action == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>Записей</span>
+        <select name="limit">
+          {% for option in [50, 100, 200, 500] %}
+            <option value="{{ option }}" {% if entries|length == option %}selected{% endif %}>{{ option }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="filter-actions">
+        <button type="submit" class="button button-primary">Применить</button>
+        <a class="button button-ghost" href="/app/audit">Сбросить</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Журнал аудита</h2><span class="muted small">{{ entries|length }} записей</span></div>
+    {% if entries %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Время</th><th>Действие</th><th>Результат</th><th>Актор</th><th>Объект</th><th>IP</th><th>Детали</th></tr>
+          </thead>
+          <tbody>
+          {% for entry in entries %}
+            <tr>
+              <td class="nowrap">{{ entry.occurred_at|dt }}</td>
+              <td><code>{{ entry.action }}</code></td>
+              <td>{{ badge(entry.result) }}</td>
+              <td>
+                <span class="muted small">{{ entry.actor_type }}</span>
+                {% if entry.actor_id %}<div class="mono small">{{ entry.actor_id }}</div>{% endif %}
+              </td>
+              <td>
+                {% if entry.target_type %}<span class="mono small">{{ entry.target_type }}</span>{% endif %}
+                {% if entry.target_id %}<div class="mono small">{{ entry.target_id|truncate(28) }}</div>{% endif %}
+              </td>
+              <td class="mono small">{{ entry.ip or "—" }}</td>
+              <td>
+                {% if entry.safe_details %}
+                  <details class="details">
+                    <summary>Открыть</summary>
+                    <pre class="code-block code-small">{{ entry.safe_details|pretty_json }}</pre>
+                  </details>
+                {% else %}<span class="muted">—</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">Журнал не содержит паролей, секретов, токенов и полного payload заявок.</p>
+    {% else %}
+      {{ empty("Записей аудита по выбранным условиям нет.") }}
+    {% endif %}
+  </section>
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Метрики с явными знаменателями. Период: последние {{ days }} дней.</p>{% endblock %}
+{% block heading_actions %}
+  <form method="get" action="/app/analytics" class="inline-form">
+    <label class="inline-label">Период
+      <select name="days" class="js-auto-submit">
+        {% for option in [1, 7, 14, 30, 90] %}
+          <option value="{{ option }}" {% if days == option %}selected{% endif %}>{{ option }} дн.</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="button button-ghost">Применить</button>
+  </form>
+{% endblock %}
+{% block content %}
+  <section class="stat-grid">
+    <div class="stat"><div class="stat-label">Всего заявок</div><div class="stat-value">{{ summary.total }}</div><div class="stat-hint">Когорта по received_at</div></div>
+    <div class="stat"><div class="stat-label">Доставлено</div><div class="stat-value">{{ summary.delivered }}</div><div class="stat-hint">{{ summary.delivery_rate|percent }}</div></div>
+    <div class="stat"><div class="stat-label">В процессе</div><div class="stat-value">{{ summary.pending }}</div><div class="stat-hint">Не завершены</div></div>
+    <div class="stat"><div class="stat-label">Ошибка / неизвестно</div><div class="stat-value">{{ summary.failed + summary.unknown }}</div><div class="stat-hint">Требуют проверки</div></div>
+    <div class="stat"><div class="stat-label">Ручная проверка</div><div class="stat-value">{{ summary.manual_review }}</div><div class="stat-hint">Ограниченный автоповтор</div></div>
+    <div class="stat"><div class="stat-label">P95 доставки</div><div class="stat-value">{{ summary.p95_latency_seconds|seconds }}</div><div class="stat-hint">Выборка: {{ summary.delivered_sample }}</div></div>
+    <div class="stat"><div class="stat-label">Риск по CPL</div><div class="stat-value">{{ summary.estimated_at_risk_rub|rub }}</div><div class="stat-hint">CPL {{ summary.cpl_rub|rub }}</div></div>
+    <div class="stat"><div class="stat-label">Открытые инциденты</div><div class="stat-value">{{ summary.open_incidents }}</div><div class="stat-hint">Без закрытых</div></div>
+  </section>
+
+  <div class="two-column">
+    <section class="card">
+      <div class="card-head"><h2>Динамика по дням</h2></div>
+      {% if series %}
+        {% set max_total = (series|map(attribute='total')|list|max) or 1 %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Дата</th><th>Всего</th><th>Доставлено</th><th>Проблемные</th><th>Профиль</th></tr></thead>
+            <tbody>
+            {% for row in series %}
+              <tr>
+                <td class="nowrap">{{ row.date }}</td>
+                <td>{{ row.total }}</td>
+                <td>{{ row.delivered }}</td>
+                <td>{{ row.problem }}</td>
+                <td><progress max="{{ max_total }}" value="{{ row.total }}" aria-label="Заявок за {{ row.date }}"></progress></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty("Данных за период нет.") }}
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Статусы</h2></div>
+      {% if summary.by_status %}
+        <ul class="bar-list">
+          {% set max_status = (summary.by_status.values()|list|max) or 1 %}
+          {% for status, count in summary.by_status.items()|sort(attribute='1', reverse=true) %}
+            <li>
+              <div class="bar-head">{{ badge(status) }}<strong>{{ count }}</strong></div>
+              <progress max="{{ max_status }}" value="{{ count }}"></progress>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        {{ empty("Нет данных по статусам.") }}
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="two-column">
+    <section class="card">
+      <div class="card-head"><h2>Ошибки доставки</h2></div>
+      {% if errors %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Код</th><th>Результат</th><th>Количество</th></tr></thead>
+            <tbody>
+            {% for row in errors %}
+              <tr><td><code>{{ row.code }}</code></td><td>{{ row.outcome|status_label }}</td><td>{{ row.count }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty("Ошибок за период нет.") }}
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>По источникам</h2></div>
+      {% if sources %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Источник</th><th>Всего</th><th>Доставлено</th><th>Проблемные</th></tr></thead>
+            <tbody>
+            {% for row in sources %}
+              <tr><td>{{ row.name }}</td><td>{{ row.total }}</td><td>{{ row.delivered }}</td><td>{{ row.problem }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty("Нет данных по источникам.") }}
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="two-column">
+    <section class="card">
+      <div class="card-head"><h2>Качество приёма</h2></div>
+      <dl class="definition-list">
+        <dt>События источников</dt><dd>{{ quality.source_events }}</dd>
+        <dt>Заявки</dt><dd>{{ quality.leads }}</dd>
+        <dt>Повторы-дубли</dt><dd>{{ quality.duplicate_retries }}</dd>
+        <dt>Конфликты идемпотентности</dt><dd>{{ quality.conflicts }}</dd>
+        <dt>Разрыв журнала</dt><dd>{{ quality.journal_gap }}</dd>
+        <dt>Доставлено без CRM ID</dt><dd>{{ quality.delivered_without_crm_id }}</dd>
+        <dt>Расхождения полей</dt><dd>{{ quality.field_mismatch }}</dd>
+      </dl>
+      <p class="muted small">{{ quality.note }}</p>
+    </section>
+
+    {% if security %}
+      <section class="card">
+        <div class="card-head"><h2>Безопасность</h2></div>
+        <p>Отказов и ошибок в аудите: <strong>{{ security.denied_or_error }}</strong></p>
+        {% if security.actions %}
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Действие</th><th>Результат</th><th>Количество</th></tr></thead>
+              <tbody>
+              {% for row in security.actions %}
+                <tr><td><code>{{ row.action }}</code></td><td>{{ row.result|status_label }}</td><td>{{ row.count }}</td></tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          {{ empty("Событий аудита нет.") }}
+        {% endif %}
+        <p class="muted small">{{ security.note }}</p>
+      </section>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Непрочитанные события компании: инциденты и изменения состояния заявок.</p>{% endblock %}
+{% block content %}
+  <section class="card">
+    <div class="card-head"><h2>Непрочитанные</h2><span class="muted small">{{ notifications|length }}</span></div>
+    {% if notifications %}
+      <ul class="notification-list">
+        {% for item in notifications %}
+          <li class="notification-item">
+            <div class="notification-main">
+              <div class="card-head">
+                <h3>{{ item.title }}</h3>
+                {{ badge(item.status) }}
+              </div>
+              <p>{{ item.body }}</p>
+              <div class="muted small">
+                {{ item.created_at|dt }} · канал {{ item.channel }}
+                {% if item.incident_id %}
+                  · <a href="/app/incidents/{{ item.incident_id }}">Открыть инцидент</a>
+                {% endif %}
+              </div>
+            </div>
+            <form method="post" action="/app/notifications/{{ item.id }}/read" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="button button-ghost button-small">Прочитано</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      {{ empty("Непрочитанных уведомлений нет.") }}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Правила уведомлений</h2></div>
+    <div class="prose">
+      <p>Уведомления создаются по ключу дедупликации: повторяющийся сбой не порождает бесконечный поток сообщений.</p>
+      <p>В уведомлениях нет payload заявок, телефонов, e-mail и секретов. Для расследования используйте связанный инцидент и аудит.</p>
+    </div>
+  </section>
+{% endblock %}

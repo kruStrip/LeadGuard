@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}
+  <p class="page-subtitle">{{ incident.category }} · открыт {{ incident.opened_at|dt }} · {{ incident.occurrence_count }} повторений</p>
+{% endblock %}
+{% block content %}
+  <section class="detail-grid">
+    <div class="card">
+      <div class="card-head"><h2>Состояние</h2>{{ badge(incident.status) }}</div>
+      <dl class="definition-list">
+        <dt>Важность</dt><dd>{{ badge(incident.severity) }}</dd>
+        <dt>Статус</dt><dd>{{ incident.status|status_label }}</dd>
+        <dt>Категория</dt><dd><code>{{ incident.category }}</code></dd>
+        <dt>Открыт</dt><dd>{{ incident.opened_at|dt }}</dd>
+        <dt>Последнее событие</dt><dd>{{ incident.last_seen_at|dt }}</dd>
+        <dt>Закрыт</dt><dd>{{ incident.closed_at|dt }}</dd>
+        <dt>Исполнитель</dt><dd>{{ incident.assignee_id or "не назначен" }}</dd>
+      </dl>
+      {% if incident.details %}
+        <details class="details">
+          <summary>Безопасные детали</summary>
+          <pre class="code-block code-small">{{ incident.details|pretty_json }}</pre>
+        </details>
+      {% endif %}
+    </div>
+
+    {% if 'incidents.write' in permissions %}
+      <div class="card">
+        <div class="card-head"><h2>Управление</h2></div>
+        <form method="post" action="/app/incidents/{{ incident.id }}/status" class="stack">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>
+            <span>Новый статус</span>
+            <select name="status">
+              {% for item in incident_statuses %}
+                <option value="{{ item }}" {% if incident.status == item %}selected{% endif %}>{{ item|status_label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            <span>Комментарий</span>
+            <textarea name="note" rows="3" maxlength="300" placeholder="Что изменилось или что проверено"></textarea>
+          </label>
+          <button type="submit" class="button button-primary">Сохранить статус</button>
+        </form>
+      </div>
+    {% endif %}
+  </section>
+
+  {% if 'incidents.retry' in permissions %}
+    <section class="card">
+      <div class="card-head"><h2>Восстановление заявок</h2></div>
+      <div class="prose">
+        <p>Повтор выполняется только для заявок в состоянии ошибки, неизвестности или ручной проверки. Перед повторной отправкой платформа пытается сверить заявку с CRM.</p>
+      </div>
+      <form method="post" action="/app/incidents/{{ incident.id }}/retry" class="inline-form" data-confirm="Запланировать повторную доставку заявок по инциденту?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>
+          <span>Не более заявок</span>
+          <input type="number" name="max_leads" value="10" min="1" max="50">
+        </label>
+        <button type="submit" class="button button-primary">Повторить затронутые</button>
+      </form>
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <div class="card-head"><h2>Диагностика</h2><span class="muted small">{{ diagnostics|length }} отчётов</span></div>
+    {% if diagnostics %}
+      <div class="diagnostic-list">
+        {% for item in diagnostics %}
+          <article class="diagnostic">
+            <div class="card-head">
+              <h3>{{ item.category }}</h3>
+              <span class="muted small">уверенность: {{ item.confidence }} · ruleset {{ item.ruleset_version }}</span>
+            </div>
+            <div class="diagnostic-grid">
+              <div>
+                <h4>Факты</h4>
+                <ul>{% for fact in item.facts %}<li>{{ fact }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul>
+              </div>
+              <div>
+                <h4>Гипотезы</h4>
+                <ul>{% for hypothesis in item.hypotheses %}<li>{{ hypothesis }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul>
+              </div>
+              <div>
+                <h4>Неизвестно</h4>
+                <ul>{% for unknown in item.unknowns %}<li>{{ unknown }}</li>{% else %}<li class="muted">—</li>{% endfor %}</ul>
+              </div>
+            </div>
+            <div class="recommendation"><strong>Рекомендация:</strong> {{ item.recommendation }}</div>
+            <p class="muted small">{{ item.created_at|dt }}</p>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      {{ empty("Диагностика ещё не сформирована.") }}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Затронутые заявки</h2><span class="muted small">{{ affected_leads|length }}</span></div>
+    {% if affected_leads %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Получена</th><th>Trace ID</th><th>Статус</th><th>Код ошибки</th></tr></thead>
+          <tbody>
+          {% for lead in affected_leads %}
+            <tr>
+              <td class="nowrap">{{ lead.received_at|dt }}</td>
+              <td><a class="mono" href="/app/leads/{{ lead.id }}">{{ lead.trace_id[:16] }}</a></td>
+              <td>{{ badge(lead.status) }}</td>
+              <td>{{ lead.failure_code or "—" }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {{ empty("Связанных заявок нет.") }}
+    {% endif %}
+  </section>
+{% endblock %}

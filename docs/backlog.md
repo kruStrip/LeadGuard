@@ -1,0 +1,120 @@
+# LeadGuard — backlog и трассировка
+
+**Формат:** `LG-<инкремент>-<номер>`. Статусы: TODO / IN_PROGRESS / DONE / BLOCKED / N/A.
+**Definition of Done:** код реализует требование; есть позитивные/негативные/повторные тесты; миграции/линтеры/тесты выполнены; границы tenant и секреты соблюдены; обновлены docs/OpenAPI; есть инструкция запуска; нет неподтверждённых заявлений.
+**Легенда:** `DONE` — реализовано и проверено локально; `BLOCKED` — требуется внешний ресурс/доступ; `NOT RUN` — не выполнялось; облачные статусы не выдаются за локальные.
+
+## Инкремент A — проектирование (этап 1)
+
+| ID | Задача | Требование | Артефакт | Статус |
+|---|---|---|---|---|
+| LG-A-01 | Бизнес-процессы и границы | F01–F10 | docs/requirements.md | DONE |
+| LG-A-02 | C4, ERD, sequence, state machine, сеть | F01–F06 | docs/architecture.md, docs/data-model.md | DONE |
+| LG-A-03 | Модель угроз, RBAC, хранение | F06, N04 | docs/security.md | DONE |
+| LG-A-04 | ADR ключевых решений | все | docs/adr/ | DONE |
+| LG-A-05 | Backlog и трассировка | все | docs/backlog.md, docs/acceptance.md | DONE |
+
+## Инкремент B — фундамент (этап 2)
+
+| ID | Задача | Требование | Статус | Доказательство |
+|---|---|---|---|---|
+| LG-B-01 | Структура репозитория, конфигурация окружений | N04 | DONE | `pyproject.toml`, `.env.example`, config fail-fast |
+| LG-B-02 | FastAPI, исключения, JSON-логи, request ID, health live/ready | N03 | DONE | `app/main.py`, `core/logging.py`, `test_readiness.py` |
+| LG-B-03 | SQLAlchemy-модели и Alembic-миграции | F01 | DONE | 24 таблицы, `alembic upgrade head` |
+| LG-B-04 | Auth: Argon2id, сессии, CSRF, rate limit логина | F06 | DONE | `test_auth_csrf.py` (7) |
+| LG-B-05 | RBAC и tenant isolation | F06 | DONE | `permissions.py`, `test_tenant.py` (7) |
+| LG-B-06 | Seed 3 компании/5 источников/1000 заявок | F01 | DONE | `app/seed.py`, `var/seed-summary.json` |
+| LG-B-07 | CI: ruff, mypy, pytest | все | DONE (локально) | `.github/workflows/ci.yml`; GitHub Actions не запускался |
+| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 148 passed |
+
+## Инкремент C — вертикальный срез (этапы 3–4)
+
+| ID | Задача | Требование | Статус | Доказательство |
+|---|---|---|---|---|
+| LG-C-01 | Source HMAC-аутентификация, валидация, идемпотентный ingest | F02, F03 | DONE | `test_ingest_idempotency.py` (8) |
+| LG-C-02 | Transactional outbox и state machine | F02 | DONE | `test_outbox.py` (5) |
+| LG-C-03 | Абстракция очереди: PostgreSQL adapter | F02 | DONE | `modules/outbox`, `SKIP LOCKED` |
+| LG-C-04 | Publisher и delivery worker (lease, SKIP LOCKED) | F02 | DONE | `test_worker.py` (5) |
+| LG-C-05 | CRM adapter contract + классификация ошибок | F04 | DONE | `test_crm_adapter.py` (10) |
+| LG-C-06 | CRM emulator: все ошибки, timeout before/after create, персистентность | F04, F05 | DONE | `simulators/crm_emulator.py` |
+| LG-C-07 | Контрактные и интеграционные тесты вертикального среза | F02–F05 | DONE | `test_vertical_slice.py` (3) |
+
+## Инкремент D — надёжность (этап 5)
+
+| ID | Задача | Требование | Статус | Доказательство |
+|---|---|---|---|---|
+| LG-D-01 | Events/tracing, безопасные детали | F03 | DONE | `test_trace.py` (2) |
+| LG-D-02 | Rule-based diagnostics (401/403/400/429/5xx/timeout/2xx) | F04 | DONE | `test_diagnostics.py` (12) |
+| LG-D-03 | Reconciliation engine, результаты и TTL | F05, N03 | DONE | `test_reconciliation.py` (5) |
+| LG-D-04 | Incidents: fingerprint, grouping, статусы, reopen | F08 | DONE | `test_checks.py` (10) |
+| LG-D-05 | Безопасный retry (single/bulk), RBAC, dry-run, аудит | F05, F06 | DONE | `test_retry.py` (6) |
+| LG-D-06 | Scheduler: сверка, проверки, freshness, уведомления | F08, N03 | DONE | `workers/runner.py`, `test_checks.py` |
+| LG-D-07 | Тесты аварийных сценариев | F05 | DONE | `test_recovery.py` (8) |
+
+## Инкремент E — интерфейс (этап 6)
+
+| ID | Задача | Требование | Статус | Доказательство |
+|---|---|---|---|---|
+| LG-E-01 | Дизайн-токены, адаптивная навигация, компоненты | F01 | DONE | `static/app.css`, шаблоны |
+| LG-E-02 | Вход, обзор, заявки, карточка заявки | F01, F03 | DONE | `tests/e2e/test_web.py` |
+| LG-E-03 | Источники, интеграции, инциденты, мониторинг | F01, F04 | DONE | E2E-страницы |
+| LG-E-04 | Аналитика, документы, AI-чат | F07, F09 | DONE | E2E-страницы |
+| LG-E-05 | Организация, аудит, демо-лаборатория | F06, F08 | DONE | E2E + RBAC-проверки |
+| LG-E-06 | E2E: вход → сбой → инцидент → восстановление | F05 | DONE | 22 E2E-теста, demo-сценарий |
+
+## Инкремент F — облачная практика (этапы 7–10)
+
+| ID | Задача | Требование | Статус | Доказательство / блокер |
+|---|---|---|---|---|
+| LG-F-01 | Storage adapter local/S3, версии, проверка файлов, права | F07 | DONE (local), BLOCKED (S3) | `test_documents.py` (9); bucket не создан |
+| LG-F-02 | In-app уведомления, dedupe, настройки | F08 | DONE | `notifications` модуль/UI |
+| LG-F-03 | Autonomous DB check function (вне ВМ) | F08 | DONE (код), BLOCKED (deploy) | `functions/db_check/`; не развёрнута |
+| LG-F-04 | Scheduler/triggers, тестируемые вызовы | F08 | DONE | checks/reconcile циклы |
+| LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (local configs), BLOCKED (cloud) | `monitoring/`, `operations.md` |
+| LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API), BLOCKED (DataLens) | analytics API; DataLens не подключён |
+| LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (deterministic), BLOCKED (cloud model) | `test_agents.py` (10) |
+| LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (templates), BLOCKED (apply) | fmt/validate PASS; apply не выполнялся |
+| LG-F-09 | amoCRM adapter | P2 | BLOCKED | нет тестового аккаунта/подтверждения API |
+
+## Инкремент G — защита данных (этап 11)
+
+| ID | Задача | Требование | Статус | Доказательство |
+|---|---|---|---|---|
+| LG-G-01 | Security hardening, headers, rate limit, маскирование | N04 | DONE | `security-hardening.md`, middleware |
+| LG-G-02 | Backup/restore проверки, RPO/RTO протокол | F10, N03 | DONE (local drill), BLOCKED (cloud RPO/RTO) | restore drill PASS, `backup-restore.md` |
+| LG-G-03 | IaC fmt/validate, state/секреты, FinOps | N05 | DONE (local validate), BLOCKED (budget/apply) | Terraform, `costs.md` |
+| LG-G-04 | Негативные security-тесты | F06, N04 | DONE | tenant/auth/CSRF/documents/agents |
+
+## Инкремент H — приёмка (этапы 12–13)
+
+| ID | Задача | Требование | Статус | Доказательство |
+|---|---|---|---|---|
+| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local), NOT RUN (облако) | 148 passed, p95 157 ms локально |
+| LG-H-02 | Матрица F/N с фактическими результатами | все | DONE | `docs/acceptance.md`, evidence |
+| LG-H-03 | README, API, runbooks, презентация | все | DONE | docs suite, `presentation.md` |
+| LG-H-04 | Демо-сценарий и резервная запись | F10 | DONE (сценарий/план) | `docs/demo.md`; запись не приложена |
+
+## Инкремент I — коммерциализация (этап 14)
+
+| ID | Задача | Статус | Комментарий |
+|---|---|---|---|
+| LG-I-01 | Гипотезы спроса, пилот, метрики успеха | TODO | Вне обязательного объёма; план в презентации |
+| LG-I-02 | production hardening, публичный контур | TODO | Нужны TLS/WAF/legal/HA |
+| LG-I-03 | plans/subscriptions/usage | TODO | Не реализовано; не выдаётся за готовое |
+| LG-I-04 | реальная amoCRM и дополнительные CRM | BLOCKED | Нет доступа/подтверждения API |
+
+## Сводка
+
+| Инкремент | DONE | BLOCKED / NOT RUN | TODO |
+|---|---:|---:|---:|
+| A | 5 | 0 | 0 |
+| B | 8 | 0 | 0 |
+| C | 7 | 0 | 0 |
+| D | 7 | 0 | 0 |
+| E | 6 | 0 | 0 |
+| F | 7 | 2 (S3/DataLens/облако — в составе пунктов) | 0 |
+| G | 4 | 0 (облачные части отмечены внутри) | 0 |
+| H | 4 | 0 | 0 |
+| I | 0 | 1 | 3 |
+
+Точные ограничения: облачный `apply`, Cloud Function, DataLens/Monium/Lockbox, реальная amoCRM, облачные RPO/RTO и N02 — `BLOCKED`/`NOT RUN`, а не выполненные пункты.

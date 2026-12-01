@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Инциденты объединяют повторяющиеся сбои по интеграции и категории ошибки.</p>{% endblock %}
+{% block content %}
+  <section class="stat-grid compact">
+    {% for code in ["OPEN", "INVESTIGATING", "MITIGATED", "RESOLVED", "CLOSED"] %}
+      <div class="stat">
+        <div class="stat-label">{{ code|status_label }}</div>
+        <div class="stat-value">{{ counts.get(code, 0) }}</div>
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="card filter-card">
+    <form method="get" action="/app/incidents" class="filters">
+      <label>
+        <span>Статус</span>
+        <select name="status">
+          <option value="">Все статусы</option>
+          {% for item in ["OPEN", "INVESTIGATING", "MITIGATED", "RESOLVED", "CLOSED"] %}
+            <option value="{{ item }}" {% if status == item %}selected{% endif %}>{{ item|status_label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>Важность</span>
+        <select name="severity">
+          <option value="">Все уровни</option>
+          {% for item in ["SEV1", "SEV2", "SEV3", "SEV4"] %}
+            <option value="{{ item }}" {% if severity == item %}selected{% endif %}>{{ item|status_label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="filter-actions">
+        <button type="submit" class="button button-primary">Применить</button>
+        <a class="button button-ghost" href="/app/incidents">Сбросить</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Журнал инцидентов</h2><span class="muted small">{{ incidents|length }} записей</span></div>
+    {% if incidents %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Инцидент</th><th>Важность</th><th>Статус</th><th>Категория</th><th>Открыт</th><th>Повторений</th><th>Последнее событие</th></tr></thead>
+          <tbody>
+          {% for incident in incidents %}
+            <tr>
+              <td><a href="/app/incidents/{{ incident.id }}">{{ incident.title }}</a></td>
+              <td>{{ badge(incident.severity) }}</td>
+              <td>{{ badge(incident.status) }}</td>
+              <td><code>{{ incident.category }}</code></td>
+              <td class="nowrap">{{ incident.opened_at|dt }}</td>
+              <td>{{ incident.occurrence_count }}</td>
+              <td class="nowrap">{{ incident.last_seen_at|dt }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {{ empty("Инцидентов по выбранным условиям нет.") }}
+    {% endif %}
+  </section>
+{% endblock %}

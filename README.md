@@ -1,0 +1,156 @@
+# LeadGuard
+
+**Контроль надёжности передачи заявок из источников в CRM.**
+
+LeadGuard — учебно-практический B2B-сервис, который отвечает на три вопроса эксплуатации интеграций:
+
+1. Заявка действительно **принята**?
+2. Она действительно **доставлена** в CRM?
+3. Если что-то сломалось — **что именно известно**, а что является только гипотезой?
+
+Система не обещает «100% доставку» и не выдаёт HTTP 2xx за доказательство записи в CRM. Она фиксирует факты, сверяет результат с CRM и позволяет безопасно восстановить доставку без слепых повторов.
+
+## Что реализовано
+
+| Блок | Возможности |
+|---|---|
+| Приём заявок | Подписанный HMAC-запрос источника, timestamp-окно, лимит частоты, идемпотентность по `(company_id, integration_id, source_event_id)`, защита payload-hash |
+| Надёжность | Атомарные `leads + outbox` в PostgreSQL, transactional outbox, lease и `FOR UPDATE SKIP LOCKED`, безопасные повторы |
+| CRM | Контракт адаптера, классификация ошибок, учебный CRM-эмулятор со всеми режимами отказа, включая timeout-after-create |
+| Сверка | `confirmed / mismatch / missing / unavailable / stale`; неопределённый исход никогда не превращается в успех |
+| Диагностика | Rule-based факты и гипотезы для 401/403/400/429/5xx/timeout/2xx-без-записи, fingerprint и группировка инцидентов |
+| Восстановление | Single/bulk retry с RBAC, предусловиями, dry-run и аудитом; запрет слепого повтора после неопределённого вызова |
+| Интерфейс | Server-rendered Jinja2: вход, обзор, заявки, источники, интеграции, инциденты, мониторинг, аналитика, документы, AI-чат, организация, аудит, демо-лаборатория |
+| Документы | Local/S3-compatible storage, версии, quarantine → accepted/rejected, структурные проверки, hash и права доступа |
+| Наблюдаемость | JSON-логи с request/trace ID, `/metrics` Prometheus, heartbeat воркеров, freshness проверок, алерты и дашборд |
+| BI | SQL-представления и API-аналитика с явным контролем знаменателей |
+| AI | Пять фиксированных ролей с read-only tenant-scoped инструментами; детерминированный адаптер по умолчанию |
+| Инфраструктура | Terraform для Yandex Cloud (без автоматического `apply`), systemd, Nginx, backup/restore drill, CI, runbooks |
+| Тесты | 148 тестов на реальном PostgreSQL: unit, integration, contract, security, E2E |
+
+## Стек
+
+Python 3.12+ (локально проверено на 3.14), FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 17, Pydantic 2, Jinja2, Argon2id, Prometheus, httpx, Terraform, systemd, Nginx.
+
+SQLite **не поддерживается**: PostgreSQL является источником истины, а тесты выполняются на реальной СУБД.
+
+## Быстрый старт
+
+### 1. PostgreSQL
+
+```bash
+docker run --name leadguard-pg \
+  -e POSTGRES_USER=leadguard \
+  -e POSTGRES_PASSWORD=leadguard \
+  -e POSTGRES_DB=leadguard \
+  -p 55432:5432 -d postgres:17
+docker exec leadguard-pg createdb -U leadguard leadguard_test
+```
+
+Если контейнер уже создан: `docker start leadguard-pg`.
+
+### 2. Окружение
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+cp .env.example .env
+```
+
+`.env` содержит только локальные значения. Реальные секреты в Git не попадают; production использует `env:`/Lockbox-ссылки.
+
+### 3. Миграции и синтетические данные
+
+```bash
+.venv/bin/python -m app.cli migrate
+.venv/bin/python -m app.cli seed --force --leads 200
+```
+
+Seed создаёт 3 компании, 9 пользователей, 5 источников и 1000 синтетических заявок. Повторный запуск без `--force` идемпотентно пропускается.
+
+### 4. CRM-эмулятор и приложение
+
+```bash
+# терминал 1
+.venv/bin/python -m uvicorn simulators.crm_emulator:app --host 127.0.0.1 --port 8100
+
+# терминал 2
+.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8080
+```
+
+Откройте <http://127.0.0.1:8080/app>.
+
+Демонстрационные пользователи (пароль `LeadGuard-demo-2026!`):
+
+| Логин | Роль |
+|---|---|
+| `admin` | владелец + платформенный администратор |
+| `owner` | владелец компании |
+| `support` | сопровождение |
+| `engineer` | техник |
+| `analyst` | аналитик |
+| `security` | информационная безопасность |
+| `owner2`, `engineer2`, `owner3` | вторая и третья компании (проверка изоляции) |
+
+### 5. Воркеры
+
+```bash
+.venv/bin/python -m app.cli worker all
+```
+
+Или отдельно: `publisher`, `delivery`, `checks`, `reconcile`. Для отладки — `--once`.
+
+### 6. Симулятор источника
+
+```bash
+.venv/bin/python -m app.cli source-secret <source-id>
+.venv/bin/python -m simulators.source_simulator \
+  --source-id <source-id> --secret '<secret>' --count 20 --interval 0.2
+```
+
+Режимы `--fault bad_signature|stale_timestamp|duplicate|conflict|bad_payload|bad_json|rate_limit` воспроизводят аварии.
+
+## Проверки
+
+```bash
+.venv/bin/ruff check backend simulators tests functions scripts
+.venv/bin/mypy backend
+.venv/bin/python -m pytest
+```
+
+Фактический результат текущей ревизии: **148 passed, 1 warning in 32.19s**; ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
+
+## Структура репозитория
+
+```text
+backend/app/            FastAPI, доменные модули, адаптеры, воркеры, web UI
+backend/app/web/        Jinja2-шаблоны и статические файлы
+migrations/             Alembic
+simulators/             CRM-эмулятор и симулятор источника
+tests/                  unit / integration / contract / security / e2e
+infrastructure/         Terraform, systemd, Nginx
+monitoring/             Prometheus, алерты, дашборд
+functions/              независимая Cloud Function проверки БД
+scripts/                deploy, backup drill, smoke, load test
+docs/                   требования, архитектура, ADR, runbooks, приёмка
+```
+
+## Документация
+
+- [Требования](docs/requirements.md) · [Архитектура](docs/architecture.md) · [Модель данных](docs/data-model.md) · [Безопасность](docs/security.md)
+- [ADRs](docs/adr/) · [Backlog](docs/backlog.md) · [Приёмка](docs/acceptance.md) · [Прогресс](docs/PROGRESS.md)
+- [Развёртывание](docs/deployment.md) · [Эксплуатация](docs/operations.md) · [Backup/restore](docs/backup-restore.md) · [Runbook восстановления](docs/runbooks/restore.md)
+- [API](docs/api.md) · [Тестирование](docs/testing.md) · [Демонстрация](docs/demo.md) · [Презентация](docs/presentation.md) · [Расходы](docs/costs.md) · [Hardening](docs/security-hardening.md)
+
+## Границы и честный статус
+
+- **Реальная amoCRM не подключена**: нет тестового аккаунта и подтверждённой документации API. Адаптер присутствует как явно заблокированный; учебный эмулятор обязателен и не выдаётся за amoCRM.
+- **Yandex Cloud не развёрнут**: Terraform проходит `fmt`/`validate`, но `apply` не выполнялся, платные ресурсы не создавались. Managed PostgreSQL и Object Storage по умолчанию выключены.
+- **Load test и restore drill** подготовлены, но их облачные результаты не выдаются за выполненные: фактические локальные прогоны фиксируются отдельно, облачные — `BLOCKED` до ресурсов.
+- Одна ВМ — осознанное ограничение учебного контура; HA/SLA не заявляются.
+- AI-адаптер по умолчанию детерминированный; облачная модель может только пересказывать уже проверенные результаты инструментов.
+- Юридическое соответствие 152-ФЗ не заявляется: используются только синтетические данные, для коммерческого контура нужна отдельная правовая оценка.
+
+## Лицензия и назначение
+
+Проект создан как учебный/портфолио-проект с архитектурой, пригодной для дальнейшей коммерциализации после пилота, правовой оценки и подключения реальной CRM.

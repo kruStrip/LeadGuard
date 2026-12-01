@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars and replace placeholders locally.
+# Never commit the real file, state, plan files or private keys.
+
+cloud_id = "REPLACE_WITH_CLOUD_ID"
+folder_id = "REPLACE_WITH_FOLDER_ID"
+zone = "ru-central1-a"
+
+allowed_ssh_cidrs = ["203.0.113.10/32"]
+ssh_public_key    = "ssh-ed25519 AAAA... replace-with-your-public-key"
+
+enable_managed_postgres = false
+enable_object_storage   = false
+documents_bucket        = ""
+
+labels = {
+  project = "leadguard"
+  owner   = "education"
+  env     = "education"
+  budget  = "approved-total"
+}

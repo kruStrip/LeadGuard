@@ -1,0 +1,145 @@
+# LeadGuard — эксплуатация
+
+Документ для дежурного/DevOps: как понять, что система работает, что делать при сбое и какие действия запрещены. Все команды предполагают каталог `/opt/leadguard` и venv `.venv`.
+
+## 1. Карта процессов
+
+| Процесс | Команда | Назначение | Остановка |
+|---|---|---|---|
+| API/UI | `python -m app.cli serve --host 127.0.0.1 --port 8000` | HTTP API, Jinja2 UI, health, metrics | `systemctl stop leadguard-api` |
+| Publisher | `python -m app.cli worker publisher` | публикация outbox → задания доставки | `systemctl stop leadguard-publisher` |
+| Delivery | `python -m app.cli worker delivery` | вызов CRM, attempts, статусы | `systemctl stop leadguard-delivery` |
+| Reconcile | `python -m app.cli worker reconcile` | сверка неопределённых/принятых заявок | `systemctl stop leadguard-reconcile` |
+| Checks | `python -m app.cli worker checks` | freshness, независимые проверки, уведомления | `systemctl stop leadguard-checks` |
+| CRM-эмулятор | только dev/education | имитация CRM и аварий | не запускать в production |
+| Nginx | `nginx` | loopback reverse proxy, headers | `systemctl reload nginx` |
+
+`python -m app.cli worker all` запускает четыре цикла в одном процессе — удобно для демо, но не для production (падение одного процесса затрагивает все).
+
+## 2. Ежедневная проверка
+
+```bash
+systemctl is-active leadguard-api leadguard-publisher leadguard-delivery \
+  leadguard-reconcile leadguard-checks
+curl -fsS http://127.0.0.1:8000/health/live
+curl -fsS http://127.0.0.1:8000/health/ready
+journalctl -u leadguard-api -u leadguard-delivery --since '-30 min' -p warning --no-pager
+```
+
+Ожидается: все юниты `active`, live/ready 200, в журнале нет повторяющихся ошибок подключения к БД/CRM.
+
+## 3. Метрики
+
+`GET /metrics` защищён токеном (`Authorization: Bearer <METRICS_TOKEN>`) и доступен только loopback. Основные серии:
+
+| Метрика | Смысл | Тревога |
+|---|---|---|
+| `leadguard_http_requests_total{status}` | HTTP-коды | рост 5xx > 5% за 5 мин |
+| `leadguard_http_request_duration_seconds` | latency | деградация p95 |
+| `leadguard_ingest_events_total{result}` | принято/дубль/отказ | рост `error`/`conflict` |
+| `leadguard_delivery_outcomes_total{outcome}` | исходы доставки | любой `unknown` |
+| `leadguard_queue_pending` | размер очереди | > 50 (10 мин) |
+| `leadguard_queue_oldest_ready_seconds` | возраст старейшего задания | > 300 с |
+| `leadguard_reconciliation_last_run_timestamp` | время сверки | старше 15 мин |
+| `leadguard_check_freshness_seconds{check_type}` | свежесть проверок | > 900 с |
+| `leadguard_worker_last_heartbeat_timestamp{component}` | heartbeat воркера | старше 3 мин |
+| `leadguard_open_incidents{severity}` | открытые инциденты | SEV1 > 0 |
+
+Проверка вручную:
+
+```bash
+curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" http://127.0.0.1:8000/metrics \
+  | grep -E 'leadguard_(queue|worker|open_incidents|check_freshness|reconciliation)'
+```
+
+Правило: **отсутствие сигнала — это «неизвестно», а не «здорово»**. Устаревшая проверка не считается успешной.
+
+## 4. Логи
+
+- JSON в stdout/journald; поля включают `timestamp`, `level`, `logger`, `message`, `request_id`, `component`, `path`, `code`.
+- Секреты, токены, пароли, сырые персональные данные не логируются; payload маскируется.
+- Поиск по request ID:
+
+```bash
+journalctl -u leadguard-api --since '-1 h' --no-pager | grep '<request_id>'
+```
+
+- Ошибка 500 всегда содержит `request_id`; сопоставить с логом и действием пользователя.
+
+## 5. Очередь и доставка
+
+Симптом: растёт `leadguard_queue_pending` или `leadguard_queue_oldest_ready_seconds`.
+
+1. Проверить publisher/delivery: `systemctl status`, журнал, heartbeat.
+2. Проверить CRM: доступность, 401/429/5xx в `delivery_attempts`, инциденты.
+3. Не выполнять массовый retry до понимания причины: при `UNKNOWN` сначала сверка.
+4. Если воркер завис — `systemctl restart leadguard-publisher` (lease истечёт, задания вернутся).
+5. Если очередь не двигается из-за CRM — зафиксировать инцидент, уведомить владельца, не отключать приём заявок: они сохраняются в outbox.
+
+Проверка состояния через API (нужна сессия с правами):
+
+```bash
+curl -fsS -b cookies.txt http://127.0.0.1:8000/api/v1/monitoring/status
+```
+
+## 6. Инциденты и восстановление
+
+1. Открыть инцидент в UI: факты, гипотезы, затронутые заявки, попытки, trace.
+2. Для 401/403 — проверить токен/права CRM; не писать «токен истёк» без доказательства.
+3. Для 429 — учесть `Retry-After`, дождаться backoff, не долбить API.
+4. Для 5xx — считать эффект неизвестным, запустить сверку.
+5. Для timeout-after-create — **сначала сверка**, повтор только если доказано отсутствие записи.
+6. Retry выполнять через UI/API с RBAC и аудитом; вручную в SQL — запрещено.
+7. После восстановления — повторная сверка и подтверждение `DELIVERED`.
+
+Подробный порядок: [`docs/runbooks/restore.md`](runbooks/restore.md).
+
+## 7. Проверки и БД
+
+- `leadguard_checks` пишутся приложением и независимой Cloud Function (`database_external`). Если ВМ недоступна, внешняя проверка продолжает фиксировать состояние БД.
+- `health/ready` проверяет БД; при 503 приложение не должно получать трафик.
+- При недоступности БД источник не получает ложный ACK; заявка остаётся у источника.
+- После восстановления БД проверить: свежесть проверок, очередь, отсутствие «зависших» lease, сверку.
+
+## 8. Ротация секретов
+
+| Секрет | Порядок |
+|---|---|
+| `APP_SECRET_KEY` | ротация инвалидирует сессии; предупредить пользователей, заменить в Lockbox/env, перезапустить API |
+| `METRICS_TOKEN` | заменить в env и в конфигурации Prometheus, перезапустить API/агент |
+| Секрет источника | кнопка ротации в UI/API; старый секрет перестаёт приниматься; обновить источник |
+| Пароль БД | сменить в Lockbox, обновить DSN, перезапустить API и воркеры; проверить readiness |
+| S3-ключи | ротация service account, обновить env, проверить загрузку/скачивание |
+
+Секреты никогда не печатать в терминал на защите и не прикладывать к тикетам.
+
+## 9. Документы
+
+- Загрузка → `QUARANTINED` → проверка → `ACCEPTED`/`REJECTED`.
+- Проверяются размер, MIME, структура и hash; антивирус не заявляется.
+- При отсутствии/подмене объекта в storage версия отклоняется.
+- Скачивание — только с `documents.read` и в границах компании.
+- При сбое S3 — проверить credentials/endpoint, не переключать production на local без решения.
+
+## 10. Демо-лаборатория
+
+`DEMO_LAB_ENABLED` разрешён только в `development/testing/education`. В production приложение отказывается стартовать с включённой лабораторией или эмулятором. Демо-действия не должны выполняться на реальных данных.
+
+## 11. Регламент реагирования
+
+| Событие | Первая реакция | Эскалация |
+|---|---|---|
+| API down | проверить systemd/Nginx, логи, readiness | владелец, DevOps |
+| БД down | не рестартовать «наугад»; проверить независимую проверку | DBA/DevOps |
+| Рост 5xx | request_id, логи, последние релизы | разработчик |
+| Очередь растёт | publisher/delivery/CRM | DevOps + поддержка |
+| SEV1 инцидент | остановить небезопасные retry, собрать факты | владелец + ИБ |
+| Утечка секрета | ротация, аудит доступа, уведомление | ИБ |
+
+## 12. Запрещено без согласования
+
+- `terraform apply`, создание платных ресурсов, изменение IAM.
+- Массовый retry/UPDATE статусов в БД в обход сервиса.
+- Отключение аудита, CSRF, TLS-проверки или включение эмулятора в production.
+- Копирование реальных персональных данных в тесты/демо.
+- Публикация скриншотов с токенами, cookie, внутренними ID и адресами.

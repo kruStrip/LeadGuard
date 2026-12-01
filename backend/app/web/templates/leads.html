@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, empty %}
+{% block subtitle %}<p class="page-subtitle">Найдено заявок: {{ total }}. Показаны только данные активной компании.</p>{% endblock %}
+{% block heading_actions %}
+  {% if 'reports.write' in permissions %}
+    <a class="button button-ghost" href="/api/v1/leads/export.csv?status={{ status|urlencode }}&source_id={{ source_id|urlencode }}">Экспорт CSV</a>
+  {% endif %}
+{% endblock %}
+{% block content %}
+  <section class="card filter-card">
+    <form method="get" action="/app/leads" class="filters">
+      <label>
+        <span>Поиск</span>
+        <input type="search" name="search" value="{{ search }}" placeholder="trace_id, source_event_id, CRM ID">
+      </label>
+      <label>
+        <span>Статус</span>
+        <select name="status">
+          <option value="">Все статусы</option>
+          {% for item in ["RECEIVED", "QUEUED", "PROCESSING", "ACCEPTED_BY_CRM", "VERIFYING", "DELIVERED", "RETRY_SCHEDULED", "FAILED", "UNKNOWN", "MANUAL_REVIEW"] %}
+            <option value="{{ item }}" {% if status == item %}selected{% endif %}>{{ item|status_label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>Источник</span>
+        <select name="source_id">
+          <option value="">Все источники</option>
+          {% for source in sources %}
+            <option value="{{ source.id }}" {% if source_id == source.id|string %}selected{% endif %}>{{ source.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="filter-actions">
+        <button type="submit" class="button button-primary">Применить</button>
+        <a class="button button-ghost" href="/app/leads">Сбросить</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Реестр заявок</h2>
+      <span class="muted small">Страница {{ page_number }} из {{ pages }}</span>
+    </div>
+    {% if leads %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Получена</th>
+              <th>Заявка</th>
+              <th>Клиент</th>
+              <th>Источник / интеграция</th>
+              <th>Статус</th>
+              <th>Попытки</th>
+              <th>CRM</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for lead in leads %}
+            <tr>
+              <td class="nowrap">{{ lead.received_at|dt }}</td>
+              <td>
+                <a href="/app/leads/{{ lead.id }}" class="mono">{{ lead.trace_id[:12] }}</a>
+                <div class="muted small mono">{{ lead.source_event_id|truncate(30) }}</div>
+              </td>
+              <td>
+                {% if lead.payload and lead.payload.name %}
+                  {{ lead.payload.name }}
+                  {% if lead.payload.phone %}<div class="muted small">{{ lead.payload.phone }}</div>{% endif %}
+                {% elif lead.payload_fields %}
+                  <span class="muted small">поля: {{ lead.payload_fields|join(", ") }}</span>
+                {% else %}
+                  <span class="muted">скрыто</span>
+                {% endif %}
+              </td>
+              <td>
+                {{ source_names.get(lead.integration_id, "—") }}
+                <div class="muted small">{{ integration_names.get(lead.integration_id, "—") }}</div>
+              </td>
+              <td>{{ badge(lead.status) }}</td>
+              <td>{{ lead.attempt_count }}</td>
+              <td>
+                {% if lead.crm_id %}
+                  <span class="mono small">{{ lead.crm_id }}</span>
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <nav class="pagination" aria-label="Постраничная навигация">
+        {% if page_number > 1 %}
+          <a class="button button-ghost button-small" href="{{ request.url.include_query_params(page=page_number - 1) }}">Назад</a>
+        {% endif %}
+        <span class="muted small">Всего {{ total }}</span>
+        {% if has_more %}
+          <a class="button button-ghost button-small" href="{{ request.url.include_query_params(page=page_number + 1) }}">Далее</a>
+        {% endif %}
+      </nav>
+    {% else %}
+      {{ empty("По выбранным условиям заявок нет.") }}
+    {% endif %}
+  </section>
+{% endblock %}
