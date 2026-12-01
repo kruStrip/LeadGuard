@@ -71,7 +71,7 @@
 | LG-F-03 | Autonomous DB check function (вне ВМ) | F08 | DONE (код), BLOCKED (deploy) | `functions/db_check/`; не развёрнута |
 | LG-F-04 | Scheduler/triggers, тестируемые вызовы | F08 | DONE | checks/reconcile циклы |
 | LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (VM, loopback + Telegram) | Prometheus/node/blackbox на VM, 4 target `up`; Alertmanager нет, `leadguard-alerts` доставляет firing/recovery в Telegram (baseline и тест доставлены) |
-| LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API), BLOCKED (DataLens) | analytics API; DataLens не подключён |
+| LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API), PARTIAL (DataLens) | analytics API; CSV-снимок `scripts/datalens_snapshot.py`; сервис DataLens не подключён |
 | LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (deterministic), BLOCKED (cloud model) | `test_agents.py` (10) |
 | LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply + deploy pipeline) | VM/SG/VPC развёрнуты; bare remote `/srv/leadguard.git`; релиз `939603e` через `deploy.sh`; см. `docs/costs.md` |
 | LG-F-09 | amoCRM adapter | P2 | DONE (real account) | `tests/contract/test_amocrm_adapter.py` (24); `check_connection` HTTP 200; доставка в сделку `16828203` — `accepted:verified`; см. `docs/evidence/acceptance-run.md` §10 |
@@ -112,9 +112,9 @@
 | C | 7 | 0 | 0 |
 | D | 7 | 0 | 0 |
 | E | 6 | 0 | 0 |
-| F | 9 | 0 (Cloud Function/DataLens отмечены как BLOCKED внутри пунктов) | 0 |
+| F | 9 | 0 (DataLens отмечен как PARTIAL внутри F09) | 0 |
 | G | 4 | 0 (managed RPO отмечен внутри G-02) | 0 |
 | H | 4 | 0 | 0 |
 | I | 1 | 0 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `9e80688` — 174 passed, ранее на `939603e` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup. Cloud Function, DataLens/Monium, managed PostgreSQL/S3-бэкенд документов, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH остаются `BLOCKED`/`NOT RUN`. Публичный TLS/домен и production-режим включены 2026-12-01 (`docs/evidence/public-tls.md`); это осознанное отклонение от N01, зафиксированное в `docs/acceptance.md`.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `9e80688` — 174 passed, ранее на `939603e` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup. Внешний watchdog в Cloud Functions, WAL/PITR (RPO ≈ 1 мин) и off-site base backup выполнены 2026-12-01. Остаются `BLOCKED`/`PARTIAL`/`NOT RUN`: DataLens как сервис (есть воспроизводимый CSV-снимок), Monium, managed PostgreSQL, S3-бэкенд документов и включение AutoSSH (шаблон проверен). Публичный TLS/домен и production-режим включены 2026-12-01 (`docs/evidence/public-tls.md`); это осознанное отклонение от N01, зафиксированное в `docs/acceptance.md`.

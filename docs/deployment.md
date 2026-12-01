@@ -324,8 +324,8 @@ SMOKE TEST PASSED
 Доступ администратора — через туннель:
 
 ```bash
-ssh -i <private-key> -N -L 18080:127.0.0.1:80 <admin>@84.201.175.109
-# далее http://127.0.0.1:18080/ в браузере
+ssh -i <private-key> -N -L 127.0.0.1:18080:127.0.0.1:8000 <admin>@84.201.175.109
+# далее http://127.0.0.1:18080/ в браузере (API/UI напрямую, без Nginx)
 ```
 
 Проверка закрытого контура:
@@ -378,7 +378,7 @@ release 939603e deployed and smoke-tested
 
 ### AutoSSH и TLS
 
-`infrastructure/client/leadguard-tunnel.service.example` — клиентский systemd/autossh-юнит для удержания туннеля (сайт `18080`, Prometheus `19090`); он **не применялся** и для публичного веба больше не нужен. Серверный TLS применён: `infrastructure/nginx/leadguard-bootstrap.conf` использовался для ACME, `infrastructure/nginx/leadguard.conf` — финальный режим; порядок — в §8.1. Контур работает в `APP_ENV=production`, SSH-туннель остаётся резервным способом доступа к loopback-сервисам.
+`infrastructure/client/leadguard-tunnel.service.example` — клиентский systemd/autossh-юнит для удержания туннеля (`18080` → API `127.0.0.1:8000`, `19090` → Prometheus); сам юнит **не включался** (autossh не установлен), но его правила проверены обычным `ssh -N`: health/live, health/ready и Prometheus `/-/ready` вернули `200`, `systemd-analyze verify` не нашёл ошибок синтаксиса. Для публичного веба туннель не нужен. Серверный TLS применён: `infrastructure/nginx/leadguard-bootstrap.conf` использовался для ACME, `infrastructure/nginx/leadguard.conf` — финальный режим; порядок — в §8.1. Контур работает в `APP_ENV=production`, SSH-туннель остаётся резервным способом доступа к loopback-сервисам.
 
 ## 11. Rollback
 

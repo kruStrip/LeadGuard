@@ -1,19 +1,28 @@
 # TEMPLATE ONLY — NOT APPLIED IN THIS CONTOUR.
 #
 # Client-side AutoSSH unit for the LeadGuard operator workstation. It keeps an
-# SSH tunnel to the VM alive so the loopback-only site and Prometheus stay
-# reachable without opening public HTTP ports.
+# SSH tunnel to the VM alive so the loopback-only API and Prometheus stay
+# reachable when the public site is down or when direct access is preferred.
 #
-# This file is not installed or verified. Before using it:
+# Status (2026-12-01): the unit syntax is validated with `systemd-analyze
+# verify`, and the exact forwarding rules were exercised with a plain `ssh -N`
+# tunnel (health/live, health/ready and Prometheus /-/ready returned 200). The
+# autossh package itself is not installed on the operator workstation, so the
+# unit was not enabled here — that is why this stays a template.
+#
+# Before using it:
 #   1. replace <VM_PUBLIC_IP> and <PRIVATE_KEY_PATH>;
 #   2. confirm the workstation egress IP is still in allowed_ssh_cidrs;
 #   3. run `systemctl --user daemon-reload && systemctl --user enable --now leadguard-tunnel`;
 #   4. verify with `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/health/live`.
 #
 # Requires autossh and a user systemd instance (loginctl enable-linger $USER).
+# Local forwards bind 127.0.0.1 explicitly: without the address ssh also tries
+# ::1, and on hosts with IPv6 disabled that logs "Cannot assign requested
+# address" even though the IPv4 forward works.
 
 [Unit]
-Description=LeadGuard SSH tunnel (loopback site + Prometheus)
+Description=LeadGuard SSH tunnel (loopback API + Prometheus)
 After=network-online.target
 Wants=network-online.target
 
@@ -26,8 +35,8 @@ ExecStart=/usr/bin/autossh -M 0 -N \
   -o ServerAliveCountMax=3 \
   -o StrictHostKeyChecking=accept-new \
   -i <PRIVATE_KEY_PATH> \
-  -L 18080:127.0.0.1:80 \
-  -L 19090:127.0.0.1:9090 \
+  -L 127.0.0.1:18080:127.0.0.1:8000 \
+  -L 127.0.0.1:19090:127.0.0.1:9090 \
   ubuntu@<VM_PUBLIC_IP>
 Restart=always
 RestartSec=10

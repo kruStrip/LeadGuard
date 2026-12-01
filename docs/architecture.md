@@ -199,7 +199,7 @@ flowchart LR
   NET[Интернет] -->|TCP 443 HTTPS demo| NG[Nginx :443 TLS]
   NET -->|TCP 80 → 301| NG
   PC[Доверенный ПК] -->|TCP 22 только allowlist| VM[app-a 10.42.10.19]
-  PC -.->|SSH -L 18080→127.0.0.1:80| VM
+  PC -.->|SSH -L 18080→127.0.0.1:8000| VM
   NG -->|127.0.0.1:8000| API[API]
   API -->|127.0.0.1:5432| DB[(PostgreSQL 16 на VM)]
   VM -->|443| YC[внешние API, если включены]

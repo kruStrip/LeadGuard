@@ -16,7 +16,7 @@
 | 5 | Диагностика и восстановление | DONE | правила, инциденты, retry, reconciliation, recovery-тесты |
 | 6 | Пользовательский интерфейс | DONE (локально) | 20 шаблонов, 22 E2E-теста, CSP |
 | 7 | Документы и автоматизация | DONE (локально) | storage adapter, quarantine, checks, Cloud Function-шаблон |
-| 8 | Наблюдаемость и BI | DONE (локально + VM), BLOCKED (DataLens) | `/metrics`, Prometheus на VM, алерты, дашборд, analytics API |
+| 8 | Наблюдаемость и BI | DONE (локально + VM), PARTIAL (DataLens) | `/metrics`, Prometheus на VM, алерты, дашборд, analytics API, CSV-снимок для DataLens |
 | 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
 | 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 12,23 ₽ покрыты грантом |
 | 11 | Безопасность, восстановление, IaC | DONE (локально + VM) | security-тесты, auto backup + restore, hardening, Terraform |
@@ -127,7 +127,7 @@
 
 ## Этап 8 — наблюдаемость и BI
 
-**Статус:** DONE (локально); DataLens/Monium — BLOCKED.
+**Статус:** DONE (локально); DataLens — PARTIAL (CSV-снимок снят, сервис не подключён); Monium — BLOCKED.
 
 - Prometheus-метрики: HTTP, очередь, исходы доставки, инциденты, freshness, heartbeat, reconciliation.
 - Алерты: API down, readiness, backlog, oldest item, unknown delivery, SEV1, stale workers/checks/reconciliation, 5xx rate.
@@ -176,7 +176,7 @@
 - `APP_ENV=production`, `APP_COOKIE_SECURE=true`, `APP_BASE_URL=https://leadguard.kotelnikova-ek.ru`; API/PostgreSQL остаются на loopback.
 - `scripts/public_smoke.sh` — `PUBLIC SMOKE TEST PASSED`; вход демо-пользователем и `/app` проверены по HTTPS. Протокол — `docs/evidence/public-tls.md`.
 
-**Ограничения:** managed PostgreSQL, Cloud Function и DataLens/Monium не созданы; WAL/PITR и RPO продового объёма не настроены; AutoSSH — шаблон без применения; Alertmanager отсутствует, Telegram-канал работает только пока живы VM и сеть.
+**Ограничения:** managed PostgreSQL и Monium не созданы; DataLens не подключён (есть CSV-снимок, `docs/evidence/datalens-snapshot.md`); AutoSSH — проверенный шаблон без включения; Alertmanager отсутствует, но внешний watchdog в Cloud Functions наблюдает полный отказ VM; WAL/PITR и RPO ≈ 1 мин настроены.
 
 ## Этап 11 — безопасность, восстановление, IaC
 
