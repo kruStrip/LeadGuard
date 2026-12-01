@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     crm_emulator_url: str = "http://127.0.0.1:8100"
     crm_emulator_control_token: str = "emulator-control-dev-token"
     crm_emulator_enabled: bool = True
+    crm_amocrm_base_url: str = "https://meowk.amocrm.ru"
+    crm_amocrm_access_token: str = ""
+    crm_amocrm_pipeline_id: int = 0
+    crm_amocrm_status_id: int = 0
     crm_amocrm_client_id: str = ""
     crm_amocrm_client_secret: str = ""
     crm_amocrm_redirect_uri: str = ""
