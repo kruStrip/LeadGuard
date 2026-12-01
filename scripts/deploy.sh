@@ -12,7 +12,7 @@
 #   ENV_FILE=/etc/leadguard/leadguard.env
 #   MIGRATE_DSN_FILE=/root/leadguard-migrate.dsn
 #   SMOKE_PASSWORD              # required: password of the smoke-test admin
-#   SERVICE_NAMES="leadguard-api leadguard-publisher leadguard-delivery leadguard-reconcile leadguard-checks"
+#   SERVICE_NAMES="leadguard-api leadguard-publisher leadguard-delivery leadguard-reconcile leadguard-checks leadguard-alerts"
 set -euo pipefail
 
 app_dir="${APP_DIR:-/opt/leadguard}"
@@ -83,7 +83,11 @@ fi
 as_app env ALEMBIC_DATABASE_URL="$ALEMBIC_DATABASE_URL" \
   "$venv_dir/bin/python" -m app.cli migrate
 
-services="${SERVICE_NAMES:-leadguard-api leadguard-publisher leadguard-delivery leadguard-reconcile leadguard-checks}"
+default_services="leadguard-api leadguard-publisher leadguard-delivery leadguard-reconcile leadguard-checks"
+if systemctl list-unit-files leadguard-alerts.service --no-legend 2>/dev/null | grep -q .; then
+  default_services="$default_services leadguard-alerts"
+fi
+services="${SERVICE_NAMES:-$default_services}"
 for service in $services; do
   as_root systemctl restart "$service"
 done

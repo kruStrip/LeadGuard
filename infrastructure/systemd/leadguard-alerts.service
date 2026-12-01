@@ -1,0 +1,31 @@
+[Unit]
+Description=LeadGuard Telegram alert notifier
+Documentation=file:///opt/leadguard/docs/operations.md
+After=network-online.target prometheus.service
+Wants=network-online.target
+Requires=prometheus.service
+
+[Service]
+Type=simple
+User=leadguard
+Group=leadguard
+WorkingDirectory=/opt/leadguard
+EnvironmentFile=/etc/leadguard/alerting.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/leadguard/.venv/bin/python -m app.modules.notifications.telegram
+Restart=always
+RestartSec=10
+TimeoutStopSec=15
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/leadguard
+
+[Install]
+WantedBy=multi-user.target
