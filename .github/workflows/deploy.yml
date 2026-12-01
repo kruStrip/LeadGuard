@@ -4,13 +4,10 @@ name: Deploy
 # lives inside the VM, so GitHub never needs SSH access to the host and no
 # private key is stored in repository secrets.
 on:
+  # Choose the branch or tag in the "Run workflow" dialog; the same ref is
+  # used for a tag push. No `inputs` context: it is not available to the
+  # `push` trigger and would make the whole workflow invalid.
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch, tag or commit to deploy
-        required: true
-        default: master
-        type: string
   push:
     tags: ["v*"]
 
@@ -29,9 +26,7 @@ jobs:
     steps:
       - name: Describe target
         env:
-          # A tag push deploys the exact commit that was tagged; a manual run
-          # deploys the ref chosen by the operator.
-          DEPLOY_REF: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
+          DEPLOY_REF: ${{ github.ref_name }}
         run: |
           echo "repository: $GITHUB_REPOSITORY"
           echo "workflow ref: $GITHUB_REF"
@@ -42,7 +37,7 @@ jobs:
         env:
           # Used only by scripts/smoke_test.py; never printed.
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
-          DEPLOY_REF: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
+          DEPLOY_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           if [ -z "${SMOKE_PASSWORD:-}" ]; then

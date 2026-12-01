@@ -44,8 +44,8 @@ GitHub **не** подключается к ВМ по SSH: задание заб
 
 `.github/workflows/deploy.yml`:
 
-- ручной запуск `workflow_dispatch` с параметром `ref` (ветка, тег или коммит; по умолчанию `master`);
-- автоматический запуск на push тега `v*` — деплоится именно помеченный коммит (`github.sha`);
+- ручной запуск `workflow_dispatch`: ветка или тег выбирается в диалоге «Run workflow» (`github.ref_name`);
+- автоматический запуск на push тега `v*` — деплоится тот же тег;
 - `concurrency: deploy-leadguard` не даёт двум деплоям идти одновременно;
 - секрет `SMOKE_PASSWORD` передаётся только в окружение шага и не печатается.
 
@@ -93,7 +93,7 @@ sudo -u leadguard git -C /opt/leadguard fetch --tags --prune origin
 ### 3.4. Запуск и проверка
 
 ```bash
-gh workflow run deploy.yml -f ref=master
+gh workflow run deploy.yml --ref master
 gh run watch
 ```
 
@@ -109,7 +109,7 @@ curl -fsS http://127.0.0.1:8000/health/ready
 Деплой неразрушающий, схема БД назад автоматически не откатывается. Откат кода:
 
 ```bash
-gh workflow run deploy.yml -f ref=<предыдущий-тег-или-sha>
+gh workflow run deploy.yml --ref <предыдущий-тег>
 ```
 
 Если релиз содержал миграцию, сначала принимается отдельное решение о схеме и восстановлении из backup (`docs/backup-restore.md`), затем деплоится предыдущий коммит.
