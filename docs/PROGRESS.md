@@ -18,7 +18,7 @@
 | 7 | Документы и автоматизация | DONE (локально) | storage adapter, quarantine, checks, Cloud Function-шаблон |
 | 8 | Наблюдаемость и BI | DONE (локально), BLOCKED (DataLens) | `/metrics`, алерты, дашборд, analytics API |
 | 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
-| 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke test PASS; расходы 1,82 ₽ |
+| 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke test PASS; расходы 2,20 ₽ |
 | 11 | Безопасность, восстановление, IaC | DONE (локально + VM restore drill) | security-тесты, backup drill, hardening, Terraform |
 | 12 | Тестирование и приёмка | DONE (локально + cloud smoke/load/restore), NOT RUN (failure drill) | 148 passed; p95 180.8 мс на VM; restore VERIFIED; matrix F/N в `acceptance.md` |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
@@ -158,7 +158,7 @@
 - Load test на VM: 200/200 ok, p95 180.8 мс, 85.88 rps.
 - Restore drill на VM (локальный PostgreSQL): counts совпали, SHA-256 зафиксирован, RTO 1 с на 532 KB синтетики.
 - Доступ только через SSH-туннель на loopback; публичные 80/443/5432/8000 закрыты security group.
-- Фактические расходы: 1,82 ₽ за 30 дней, грант 3 998 ₽ из 4 000 ₽.
+- Фактические расходы: 2,20 ₽ за 30 дней, грант 3 998 ₽ из 4 000 ₽.
 
 **Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; управляемый отказ БД, AutoSSH и RPO продового объёма не проверены; Git-remote на VM не настроен.
 
