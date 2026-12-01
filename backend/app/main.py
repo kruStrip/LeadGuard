@@ -14,6 +14,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from app.api.routers import auth_router, leads_router, ops_api
 from app.api.routers.ingestion import router as ingestion_router
 from app.core.config import get_settings
+from app.core.db_metrics import ensure_registered as ensure_db_metrics
 from app.core.errors import AppError
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestContextMiddleware, SecurityHeadersMiddleware
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     settings.validate_runtime()
     configure_logging("INFO" if not settings.is_production else "WARNING")
+    ensure_db_metrics()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

@@ -50,6 +50,20 @@ def test_metrics_requires_token_outside_loopback(client) -> None:
     assert wrong.status_code == 403
 
 
+def test_metrics_collect_shared_database_state(client, db) -> None:
+    from app.modules.monitoring.service import record_worker_heartbeat
+
+    record_worker_heartbeat(db, "reconcile")
+    db.commit()
+
+    response = client.get("/metrics", headers={"x-metrics-token": "test-metrics-token"})
+    assert response.status_code == 200
+    assert "leadguard_db_up 1.0" in response.text
+    assert 'leadguard_worker_heartbeat_age_seconds{component="reconcile"}' in response.text
+    assert "leadguard_queue_pending" in response.text
+    assert "leadguard_open_incidents" in response.text
+
+
 def test_security_headers_present(client) -> None:
     response = client.get("/health/live")
     assert response.headers["x-content-type-options"] == "nosniff"

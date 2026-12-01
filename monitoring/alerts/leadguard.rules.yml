@@ -21,6 +21,16 @@ groups:
           summary: "LeadGuard readiness probe failed"
           description: "The application cannot reach PostgreSQL or its storage backend."
 
+      - alert: LeadGuardDatabaseMetricFailed
+        expr: leadguard_db_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: leadguard
+        annotations:
+          summary: "Monitoring cannot query PostgreSQL"
+          description: "Database-backed monitoring gauges are unavailable. Check /health/ready and PostgreSQL."
+
   - name: leadguard-delivery
     rules:
       - alert: LeadGuardQueueBacklog
@@ -66,7 +76,7 @@ groups:
   - name: leadguard-workers
     rules:
       - alert: LeadGuardWorkerHeartbeatStale
-        expr: time() - leadguard_worker_last_heartbeat_timestamp > 180
+        expr: leadguard_worker_heartbeat_age_seconds > 180
         for: 2m
         labels:
           severity: critical
@@ -74,6 +84,16 @@ groups:
         annotations:
           summary: "A LeadGuard worker heartbeat is stale"
           description: "A publisher, delivery, checks or reconciliation worker stopped reporting for more than 3 minutes."
+
+      - alert: LeadGuardWorkerHeartbeatMissing
+        expr: absent(leadguard_worker_heartbeat_age_seconds)
+        for: 5m
+        labels:
+          severity: critical
+          service: leadguard
+        annotations:
+          summary: "No LeadGuard worker heartbeat is visible"
+          description: "No worker has recorded a heartbeat. Check the four worker units and the shared database."
 
       - alert: LeadGuardCheckStale
         expr: leadguard_check_freshness_seconds > 900
@@ -86,7 +106,7 @@ groups:
           description: "The checks worker has not produced fresh evidence. Do not treat stale results as healthy."
 
       - alert: LeadGuardReconciliationStale
-        expr: time() - leadguard_reconciliation_last_run_timestamp > 900
+        expr: leadguard_worker_heartbeat_age_seconds{component="reconcile"} > 900
         for: 5m
         labels:
           severity: warning
