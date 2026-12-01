@@ -42,16 +42,24 @@ fi
 
 cd "$app_dir"
 echo "current release: $(as_app git rev-parse --short HEAD)"
-target="$(as_app git rev-parse --verify --short "$ref^{commit}")"
-echo "target release:  $target"
 
 echo "NOTE: take and verify a backup before deploying any migration."
 if [[ -n "${BACKUP_SOURCE_DSN:-}" && -n "${BACKUP_TARGET_DSN:-}" ]]; then
   "$app_dir/scripts/backup_check.sh"
 fi
 
-as_app git fetch --tags --prune
-as_app git checkout --detach "$ref"
+as_app git fetch --tags --prune origin
+
+# A branch name means the freshly fetched remote branch, not a stale local ref.
+if as_app git rev-parse --verify --quiet "refs/remotes/origin/$ref^{commit}" >/dev/null; then
+  target_commit="$(as_app git rev-parse --verify "refs/remotes/origin/$ref^{commit}")"
+else
+  target_commit="$(as_app git rev-parse --verify "$ref^{commit}")"
+fi
+target="$(as_app git rev-parse --short "$target_commit")"
+echo "target release:  $target"
+
+as_app git checkout --detach "$target_commit"
 
 as_app "$venv_dir/bin/python" -m pip install --upgrade --no-input -e "$app_dir"
 
