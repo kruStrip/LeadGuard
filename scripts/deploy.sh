@@ -12,6 +12,8 @@
 #   ENV_FILE=/etc/leadguard/leadguard.env
 #   MIGRATE_DSN_FILE=/root/leadguard-migrate.dsn
 #   SMOKE_PASSWORD              # required: password of the smoke-test admin
+#   SMOKE_BASE_URL              # optional: default http://127.0.0.1:8000;
+#                               # use https://<domain> when cookies are Secure
 #   SERVICE_NAMES="leadguard-api leadguard-publisher leadguard-delivery leadguard-reconcile leadguard-checks leadguard-alerts"
 set -euo pipefail
 
@@ -101,7 +103,7 @@ for service in $services; do
   fi
 done
 
-smoke_args=(--base-url "http://127.0.0.1:8000" --password "$SMOKE_PASSWORD")
+smoke_args=(--base-url "${SMOKE_BASE_URL:-http://127.0.0.1:8000}" --password "$SMOKE_PASSWORD")
 if [[ -n "${METRICS_TOKEN:-}" ]]; then
   smoke_args+=(--metrics-token "$METRICS_TOKEN")
 fi

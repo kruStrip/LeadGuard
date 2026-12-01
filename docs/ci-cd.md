@@ -20,7 +20,7 @@ GitHub Actions, workflow `Deploy`
         │  задание маршрутизируется по меткам
         ▼
 self-hosted runner в VM leadguard-app-a
-        │  sudo -n SMOKE_PASSWORD=… /usr/local/sbin/leadguard-deploy.sh <ref> --yes
+        │  sudo -n SMOKE_PASSWORD=… SMOKE_BASE_URL=… /usr/local/sbin/leadguard-deploy.sh <ref> --yes
         ▼
 scripts/deploy.sh: fetch → checkout --detach → pip install -e .
         → alembic migrate → restart leadguard-* → smoke_test.py
@@ -47,7 +47,8 @@ GitHub **не** подключается к ВМ по SSH: задание заб
 - ручной запуск `workflow_dispatch`: ветка или тег выбирается в диалоге «Run workflow» (`github.ref_name`);
 - автоматический запуск на push тега `v*` — деплоится тот же тег;
 - `concurrency: deploy-leadguard` не даёт двум деплоям идти одновременно;
-- секрет `SMOKE_PASSWORD` передаётся только в окружение шага и не печатается.
+- секрет `SMOKE_PASSWORD` передаётся только в окружение шага и не печатается;
+- `SMOKE_BASE_URL=https://leadguard.kotelnikova-ek.ru`: в production cookie имеют флаг `Secure`, поэтому smoke через `http://127.0.0.1:8000` теряет сессию и ложно падает на `api/leads`/`web/app`. Проверяется тот же путь, что у пользователя — через Nginx и TLS.
 
 ### 3.1. Раннер
 

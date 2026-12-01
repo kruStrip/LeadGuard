@@ -342,6 +342,7 @@ curl -m 3 http://<private-ip>:80/   # должно быть отказано
 ```bash
 cd /opt/leadguard
 sudo APP_DIR=/opt/leadguard SMOKE_PASSWORD='<demo-admin-password>' \
+  SMOKE_BASE_URL='https://leadguard.kotelnikova-ek.ru' \
   bash scripts/deploy.sh master --yes
 ```
 
@@ -354,7 +355,7 @@ sudo APP_DIR=/opt/leadguard SMOKE_PASSWORD='<demo-admin-password>' \
 5. переустанавливает пакет в venv;
 6. загружает `/etc/leadguard/leadguard.env` и `/root/leadguard-migrate.dsn`, применяет миграции ролью `leadguard_migrate`;
 7. перезапускает шесть сервисов (если `leadguard-alerts` установлен), проверяет `is-active`, печатает журнал при падении;
-8. запускает smoke test (с `METRICS_TOKEN`, если он есть в env).
+8. запускает smoke test (с `METRICS_TOKEN`, если он есть в env) по `SMOKE_BASE_URL`; по умолчанию это `http://127.0.0.1:8000`, но в production нужен `https://<домен>`, иначе `Secure`-cookie не сохраняется и проверка ложно падает.
 
 Фактический прогон 2026-12-01 на ревизии `939603e`:
 

@@ -37,6 +37,10 @@ jobs:
         env:
           # Used only by scripts/smoke_test.py; never printed.
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+          # Production cookies are Secure, so an http://127.0.0.1 client
+          # discards them and login looks unauthenticated. Smoke the path a
+          # real user takes, through Nginx and TLS.
+          SMOKE_BASE_URL: https://leadguard.kotelnikova-ek.ru
           DEPLOY_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
@@ -48,4 +52,5 @@ jobs:
           # env variables (sudoers SETENV). The copy is installed manually
           # from scripts/deploy.sh; see docs/ci-cd.md.
           sudo -n SMOKE_PASSWORD="$SMOKE_PASSWORD" \
+            SMOKE_BASE_URL="$SMOKE_BASE_URL" \
             /usr/local/sbin/leadguard-deploy.sh "$DEPLOY_REF" --yes
