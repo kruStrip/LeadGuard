@@ -16,10 +16,10 @@
 | F07 | Документы и версии | `pytest tests/integration/test_documents.py` | 9 PASS; quarantine, hash, права, подмена отклонена | PASS (локально) |
 | F08 | Автономные проверки и инциденты | `pytest tests/integration/test_checks.py`; функция | 10 PASS; fingerprint/дедупликация; Cloud Function **не развёрнута** | PASS (локально), BLOCKED (облако) |
 | F09 | BI + 5 агентов | `pytest tests/unit/test_agents.py`; analytics API | 10 PASS; 5 ролей, read-only tools; DataLens **не подключён** | PASS (локально, deterministic), BLOCKED (DataLens) |
-| F10 | SSH/AutoSSH, восстановление | `docs/runbooks/restore.md`, `scripts/backup_check.sh` | SSH к VM работает; AutoSSH и restore drill на облачной VM не выполнялись; локальный drill PASS | PASS (локально), BLOCKED (облако) |
+| F10 | SSH/AutoSSH, восстановление | `docs/runbooks/restore.md`, `scripts/backup_check.sh` | SSH к VM работает; restore drill на облачной VM PASS (counts + SHA-256, RTO 1 с); AutoSSH не настроен | PASS (restore drill), BLOCKED (AutoSSH) |
 | N01 | Закрытый контур, TLS | Конфигурация Nginx/SG + проверка портов | VM развёрнута; Nginx/API/PostgreSQL слушают только loopback, публичные 80/443/5432/8000 закрыты SG; доступ через SSH-туннель, TLS не проверен | PASS (облачный стенд, без публичного TLS) |
-| N02 | p95 поиска ≤2 с, 10 пользователей | `scripts/load_test.py` | Локально: 200 запросов, 10 конкурентных, p95 **157.3 мс**, 0 ошибок; на облачном стенде не прогонялся | PASS (локально), NOT RUN (облако) |
-| N03 | Обнаружение сбоя БД ≤10 мин; RPO/RTO | freshness + restore-протокол | Механизмы есть; управляемый отказ и облачные RPO/RTO не измерены | NOT RUN/BLOCKED |
+| N02 | p95 поиска ≤2 с, 10 пользователей | `scripts/load_test.py` | Локально: p95 **157.3 мс**; на облачной VM: 200/200 ok, p95 **180.8 мс**, throughput 85.88 rps | PASS (локально и облако) |
+| N03 | Обнаружение сбоя БД ≤10 мин; RPO/RTO | freshness + restore-протокол | Механизмы есть; restore drill на облачной VM PASS (counts + SHA-256, RTO 1 с на 532 KB), RPO = момент dump; управляемый отказ БД не имитировался | PASS (restore drill), NOT RUN (failure drill) |
 | N04 | Синтетика, минимальные права, маскирование | security-тесты, ревизия | Синтетические данные, RBAC/маскирование, негативные тесты PASS | PASS (локально) |
 | N05 | Бюджет/теги/лимиты | `docs/costs.md` | Потолок 3 999 ₽; алерт `LeadGuard monthly limit 3999 RUB` активен (80%/100%); потребление 1,82 ₽, грант 3 998 ₽; расчёт ≈ 2 995 ₽/мес; метки/лимиты в IaC | PASS |
 
@@ -58,6 +58,8 @@ terraform fmt -check -recursive infrastructure/terraform → exit 0
 terraform validate                                    → Success! The configuration is valid.
 backup_check.sh (локально)                            → RESTORE VERIFIED: critical row counts match
 load_test.py (локально)                               → p95 157.3 ms, 200/200 ok
+load_test.py (облачная VM, loopback)                  → p95 180.8 ms, 200/200 ok, 85.88 rps
+backup_check.sh (облачная VM, локальный PostgreSQL)   → RESTORE VERIFIED, counts match, RTO 1 s
 smoke_test.py (облачная VM)                           → health/live, health/ready, login, api/leads, web/app, metrics = 200
 ```
 
@@ -70,8 +72,9 @@ smoke_test.py (облачная VM)                           → health/live, h
 | Облачный контур | Развёрнут 2026-12-01 (VM + локальный PostgreSQL), но публичный TLS, AutoSSH и production-режим не настроены | Согласовать домен/TLS, включить `APP_COOKIE_SECURE=true`, настроить AutoSSH |
 | Cloud Function | Не развёрнута | Создать функцию/триггер, проверить `database_external` при остановленной VM |
 | Managed PostgreSQL RPO/RTO | Кластер не создавался; база локальная, управляемых backup нет | Согласовать managed PostgreSQL, выполнить restore drill, измерить |
-| N02 в облаке | Стенд есть, load test на нём не прогонялся | Прогнать `scripts/load_test.py` через SSH-туннель и зафиксировать p95 |
-| Restore drill в облаке | Локальный drill PASS; на VM не выполнялся | Снять dump, восстановить в отдельную БД, сравнить count/SHA-256, зафиксировать RPO/RTO |
+| Отказ БД (N03) | Управляемый отказ не имитировался; алерт freshness проверен только тестами | Остановить PostgreSQL, замерить время срабатывания алерта/инцидента |
+| AutoSSH | Туннель поднимается вручную | Настроить autossh/systemd, проверить переподключение |
+| RPO продового объёма | Ручной dump, нет WAL/автобэкапов; RPO = момент снятия дампа | Настроить непрерывное архивирование и политику бэкапов |
 | Реальная amoCRM | Нет тестового аккаунта/документации | Получить доступ, подтвердить поля/лимиты/токены, добавить contract-тесты |
 | DataLens/Monium/Lockbox | Нет доступа/ресурсов | Подключить после согласования |
 | Antivirus | Не реализован | Внедрить сканер для коммерческого контура |

@@ -200,6 +200,41 @@ curl -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/health/live
 
 Публичные порты 80/443/5432/8000 не разрешены security group; попытки подключения извне не проходят. Внутри VM Nginx слушает только loopback (после `systemctl restart nginx`; одного `reload` было недостаточно, пока старый master держал `0.0.0.0:80`).
 
+### Load test и restore drill на VM (2026-12-01)
+
+Load test выполнен на самой VM против loopback API, чтобы исключить влияние SSH-туннеля и внешней сети:
+
+```text
+cd /opt/leadguard
+.venv/bin/python scripts/load_test.py --base-url http://127.0.0.1:8000 \
+  --login admin --requests 200 --concurrency 10
+
+requests:        200 ok, 0 failed
+wall_seconds:    2.33
+throughput_rps:  85.88
+p50_ms:          93.6
+p95_ms:          180.8
+p99_ms:          190.8
+mean_ms:         95.4
+```
+
+Restore drill выполнен на локальном PostgreSQL VM с реальными данными стенда (1000 заявок). Целевая БД `leadguard_restore` создавалась пустой, после проверки удалена:
+
+```text
+SOURCE_DSN  postgresql://leadguard_migrate:***@127.0.0.1:5432/leadguard
+TARGET_DSN  postgresql://leadguard_migrate:***@127.0.0.1:5432/leadguard_restore
+dump        532 KB, SHA-256 e3c77f086e187837e4ffd9f420c1e4160423108355816cd8560d0847b670dfea
+
+leads 1000, outbox 1000, delivery_attempts 894, documents 1,
+checks 81, audit_logs 3, companies 3
+→ source и restored совпали
+RESTORE VERIFIED: critical row counts match
+RTO: 1 с (для 532 KB синтетических данных; не переносится на прод)
+RPO: равен моменту снятия dump (ручной режим, без WAL/архивации)
+```
+
+Важно: RTO 1 с — измерение на маленькой синтетической БД, а не обещание для продового объёма. RPO при ручном dump не равен нулю: всё, что записано после дампа, потеряется. Managed PostgreSQL, непрерывная архивация WAL и автоматические бэкапы не настраивались.
+
 ### Расходы
 
 ```text
@@ -216,5 +251,5 @@ estimate         2 994,85 ₽/мес при тарифах с НДС
 
 - Публичный TLS, домен, AutoSSH и production-режим (`APP_ENV=production`): не настроены.
 - Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, DataLens, Monium: не создавались.
-- Облачные load test, restore drill, RPO/RTO: не выполнялись.
+- Managed-backup/WAL, RPO near-zero и RTO для продового объёма: не подтверждены; измеренный RTO 1 с относится к 532 KB синтетики.
 - Реальная amoCRM: недоступна.

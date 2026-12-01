@@ -94,7 +94,7 @@ docker start leadguard-pg
 - Облачный стенд развёрнут 2026-12-01: одна VM с локальным PostgreSQL, доступ только по SSH-туннелю. Публичный TLS, AutoSSH и production-режим не настроены.
 - Одна VM, без HA/SLA.
 - N02 локально: p95 157 мс; на облачной VM не прогонялся.
-- Restore drill локально пройден; на облачной VM и managed PostgreSQL — не выполнялся, RPO/RTO не подтверждены.
+- Restore drill локально и на облачной VM пройден (counts + SHA-256, RTO 1 с на 532 KB); managed PostgreSQL и RPO продового объёма не подтверждены.
 
 ## 3. Что говорить нельзя
 

@@ -19,8 +19,8 @@
 | 8 | Наблюдаемость и BI | DONE (локально), BLOCKED (DataLens) | `/metrics`, алерты, дашборд, analytics API |
 | 9 | ИИ-агенты | DONE (детерминированный), BLOCKED (облачная модель) | 5 ролей, read-only tools, 10 unit-тестов |
 | 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke test PASS; расходы 1,82 ₽ |
-| 11 | Безопасность, восстановление, IaC | DONE (локально), BLOCKED (облачный drill) | security-тесты, backup drill, hardening, Terraform |
-| 12 | Тестирование и приёмка | DONE (локально + cloud smoke), BLOCKED (облачные load/restore) | 148 passed; локальные load/restore PASS; matrix F/N в `acceptance.md` |
+| 11 | Безопасность, восстановление, IaC | DONE (локально + VM restore drill) | security-тесты, backup drill, hardening, Terraform |
+| 12 | Тестирование и приёмка | DONE (локально + cloud smoke/load/restore), NOT RUN (failure drill) | 148 passed; p95 180.8 мс на VM; restore VERIFIED; matrix F/N в `acceptance.md` |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
 | 14 | Коммерческое развитие | NOT_APPLICABLE (вне обязательного объёма) | гипотезы и ограничения в `docs/presentation.md` |
 
@@ -155,10 +155,12 @@
 - systemd-юниты `leadguard-api/-publisher/-delivery/-reconcile/-checks` — все `active`.
 - Миграции и seed выполнены; 1000 синтетических заявок.
 - `scripts/smoke_test.py`: health/live, health/ready, login, api/leads, web/app, metrics — 200, `SMOKE TEST PASSED`.
+- Load test на VM: 200/200 ok, p95 180.8 мс, 85.88 rps.
+- Restore drill на VM (локальный PostgreSQL): counts совпали, SHA-256 зафиксирован, RTO 1 с на 532 KB синтетики.
 - Доступ только через SSH-туннель на loopback; публичные 80/443/5432/8000 закрыты security group.
 - Фактические расходы: 1,82 ₽ за 30 дней, грант 3 998 ₽ из 4 000 ₽.
 
-**Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; облачные RPO/RTO, load test и restore drill не выполнены; Git-remote на VM не настроен.
+**Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; управляемый отказ БД, AutoSSH и RPO продового объёма не проверены; Git-remote на VM не настроен.
 
 ## Этап 11 — безопасность, восстановление, IaC
 
@@ -172,11 +174,11 @@
 - `docs/backup-restore.md`, `docs/runbooks/restore.md`, `docs/security-hardening.md`.
 - Terraform не содержит секретов; state/tfvars исключены `.gitignore`.
 
-**Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED; restore drill на локальном PostgreSQL облачной VM также не выполнялся; RPO/RTO облака не подтверждены.
+**Не выполнено:** restore drill на облачной managed PostgreSQL (кластер не создавался) — NOT RUN/BLOCKED; управляемый отказ БД и RPO продового объёма не проверены. Restore drill на локальном PostgreSQL VM выполнен (RTO 1 с на 532 KB, counts + SHA-256).
 
 ## Этап 12 — тестирование и приёмка
 
-**Статус:** DONE для локального контура и cloud smoke; N02/N03 и часть F10 — BLOCKED/NOT RUN.
+**Статус:** DONE для локального контура и облачного smoke/load/restore drill; управляемый отказ БД, AutoSSH и RPO продового объёма — NOT RUN/BLOCKED.
 
 Фактический прогон 2026-12-01:
 
@@ -221,10 +223,10 @@ scripts/load_test.py     → 200/200 ok, p95 157.3 ms, p99 191.4 ms, 72.78 rps, 
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — контур развёрнут; осталось проверить load test, restore drill, AutoSSH и мониторинг ресурсов. Публичный TLS/AutoSSH и production-режим (`APP_ENV=production`) не заявляются.
+1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill выполнены. Осталось: управляемый отказ БД, AutoSSH, TLS и мониторинг ресурсов. Публичный TLS/AutoSSH и production-режим (`APP_ENV=production`) не заявляются.
 2. **amoCRM** — получить тестовый аккаунт и документацию, подтвердить поля/лимиты/токены, включить контрактные тесты на реальном API. До этого статус BLOCKED; эмулятор не выдаётся за реальную CRM.
-3. **N02** — локальный прогон PASS; повторить `scripts/load_test.py` на развёрнутой VM и зафиксировать p95.
-4. **N03/F10** — локальный restore drill PASS; выполнить drill на облачном контуре (локальный PostgreSQL) и зафиксировать RPO/RTO; managed PostgreSQL не создавался.
+3. **N02** — PASS локально и на VM (p95 157.3 / 180.8 мс, 200/200 ok).
+4. **N03/F10** — restore drill на VM PASS (counts + SHA-256, RTO 1 с на 532 KB); управляемый отказ БД, RPO продового объёма и AutoSSH не проверены; managed PostgreSQL не создавался.
 5. **N05** — бюджет согласован, алерт активен, расходы сняты; далее контролировать остаток гранта (до 20.01.2027) и потребление.
 6. **Git** — история оформлена английскими коммитами; далее поддерживать атомарные коммиты и не добавлять секреты/`var/`.
 7. **GitHub Actions** — workflow не запускался на GitHub; проверен только локальный эквивалент.

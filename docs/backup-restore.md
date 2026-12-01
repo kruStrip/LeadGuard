@@ -75,7 +75,7 @@ restored counts: (совпадают)
 RESTORE VERIFIED: critical row counts match
 ```
 
-**Статус:** локальный drill PASS. На облачной VM используется локальный PostgreSQL; restore drill там не выполнялся, managed PostgreSQL не создавался. RPO/RTO облака — **NOT RUN/BLOCKED**.
+**Статус:** локальный drill PASS и restore drill на облачной VM PASS (1000 leads, counts + SHA-256, RTO 1 с на 532 KB синтетики). На VM используется локальный PostgreSQL; managed PostgreSQL не создавался. RPO продового объёма и управляемый отказ — **NOT RUN/BLOCKED**.
 
 Во время прогона найден и исправлен дефект: скрипт обращался к таблице `audit_log` вместо фактической `audit_logs`. После исправления проверка проходит.
 
