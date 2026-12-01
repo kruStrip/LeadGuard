@@ -36,6 +36,20 @@ resource "yandex_vpc_security_group" "app" {
   }
 
   ingress {
+    description    = "Public HTTP for ACME challenge and HTTPS redirect (documented N01 deviation)"
+    protocol       = "TCP"
+    port           = 80
+    v4_cidr_blocks = var.public_web_cidrs
+  }
+
+  ingress {
+    description    = "Public HTTPS for the web UI (documented N01 deviation)"
+    protocol       = "TCP"
+    port           = 443
+    v4_cidr_blocks = var.public_web_cidrs
+  }
+
+  ingress {
     description    = "PostgreSQL TLS from the application VM"
     protocol       = "TCP"
     port           = 6432

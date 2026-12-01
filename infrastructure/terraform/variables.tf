@@ -38,6 +38,12 @@ variable "db_subnet_cidr" {
   default     = "10.42.20.0/24"
 }
 
+variable "public_web_cidrs" {
+  description = "CIDRs allowed to reach the public web endpoints. The only documented deviation from the closed contour (N01); override to restrict access."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
 variable "allowed_ssh_cidrs" {
   description = "Trusted administrator CIDRs. Never 0.0.0.0/0."
   type        = list(string)
