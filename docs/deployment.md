@@ -23,12 +23,12 @@ Yandex Cloud VPC 10.42.0.0/16
         └── резерв под managed PostgreSQL; сейчас не используется
 ```
 
-- Публичный IP `84.201.175.109` нужен только для SSH и туннеля.
-- Порты 80/443/8000/5432 наружу не открыты; security group разрешает ingress только 22 с доверенного CIDR и 6432 из app-подсети.
+- Публичный IP `84.201.175.109` нужен для SSH, туннеля и демонстрационного веб-домена.
+- Security group `leadguard-app` разрешает ingress 22 с доверенного CIDR, 6432 из app-подсети и **80/443 с `0.0.0.0/0`** для публичного демо-домена. 5432, 8000, 9090, 9100 и 9115 наружу не открыты. Публичный веб — осознанное отклонение от N01 (`docs/acceptance.md`).
 - Мониторинг слушает только loopback: `9090` (Prometheus), `9100` (node_exporter), `9115` (blackbox_exporter). Alertmanager не устанавливался; `leadguard-alerts.service` опрашивает Prometheus API и отправляет firing/recovery в Telegram. Срабатывания также видны в локальном UI/API. При полном отказе VM уведомление не уйдёт — внешнего наблюдателя нет.
-- Ежедневный backup — на той же VM (`/var/backups/leadguard`, root-only). Это защита от ошибки оператора, а не от потери диска; off-site копия не настроена.
+- Ежедневный backup — локально (`/var/backups/leadguard`, root-only, 14 дней) плюс off-site копия в приватный bucket Object Storage (`leadguard-offsite-…`, versioning, 30 дней). Ключи S3 выдаёт Lockbox на время прогона. Восстановление из off-site копии проверено.
 - Egress ограничен 443/TCP, 53/UDP, 123/UDP. Поэтому apt на VM переведён на HTTPS-зеркала — это не ослабление, а следствие политики.
-- Managed PostgreSQL, Object Storage, Cloud Function, Lockbox, Monium, DataLens не создавались.
+- Managed PostgreSQL, Cloud Function, Monium и DataLens не создавались; Object Storage и Lockbox созданы вне Terraform для off-site backup.
 
 ## 2. Предварительные условия
 
@@ -94,7 +94,7 @@ sudo apt-get update
 sudo apt-get install -y postgresql nginx python3.12-venv python3-pip git rsync curl ca-certificates
 ```
 
-Код доставляется через bare Git-репозиторий на VM: `ubuntu@84.201.175.109:/srv/leadguard.git`, рабочая копия — `/opt/leadguard` (владелец `leadguard`, `safe.directory` настроен). Первичная установка:
+Код доставляется из GitHub `kruStrip/LeadGuard`; рабочая копия — `/opt/leadguard` (владелец `leadguard`, `safe.directory` настроен), `origin` указывает на публичный репозиторий. Bare-репозиторий `/srv/leadguard.git` остаётся локальной резервной копией истории. Первичная установка:
 
 ```bash
 sudo adduser --system --group --home /opt/leadguard --shell /bin/bash leadguard
@@ -106,7 +106,7 @@ sudo -u leadguard -H python3 -m venv /opt/leadguard/.venv
 sudo -u leadguard -H /opt/leadguard/.venv/bin/pip install -e /opt/leadguard
 ```
 
-`/opt/leadguard/.git/info/exclude` содержит `.cache/` и `.gitconfig`; `terraform.tfvars`, state, `.env` и приватные ключи в репозиторий не попадают. Дальнейшие релизы — только через `scripts/deploy.sh` (см. §10).
+`/opt/leadguard/.git/info/exclude` содержит `.cache/` и `.gitconfig`; `terraform.tfvars`, state, `.env` и приватные ключи в репозиторий не попадают. Дальнейшие релизы — через `scripts/deploy.sh` вручную или workflow `Deploy` на self-hosted runner (см. §10 и `docs/ci-cd.md`).
 
 ## 5. Конфигурация
 
@@ -253,7 +253,46 @@ sudo ss -lntp | grep -E ':(80|8000|5432)\b'
 # 127.0.0.1:80, 127.0.0.1:8000, 127.0.0.1:5432
 ```
 
-Nginx закрывает `/metrics` для внешних адресов и добавляет security headers/CSP. Публичный TLS не включён.
+Nginx закрывает `/metrics` для внешних адресов и добавляет security headers/CSP. Публичный TLS подготовлен, но включается отдельным шагом ниже — до него `leadguard.conf` слушает только `127.0.0.1:80`.
+
+### 8.1. Публичный TLS для демо-домена
+
+Публичный веб — осознанное отклонение от буквального N01 (см. `docs/acceptance.md`). API, PostgreSQL и metrics остаются на loopback.
+
+Предпосылки:
+
+- A-запись `leadguard.kotelnikova-ek.ru → 84.201.175.109` в Beget добавляет владелец; проверить `https://dns.google/resolve?name=leadguard.kotelnikova-ek.ru&type=A`;
+- security group `leadguard-app` разрешает 80/443 с `0.0.0.0/0`;
+- Certbot установлен (`certbot --version` → 2.9.0), каталог `/var/www/certbot` принадлежит `www-data`.
+
+Порядок:
+
+```bash
+# 1. Bootstrap: только ACME, всё остальное — 503.
+sudo cp infrastructure/nginx/leadguard-bootstrap.conf /etc/nginx/sites-available/leadguard.conf
+sudo nginx -t && sudo systemctl restart nginx
+curl -fsS http://leadguard.kotelnikova-ek.ru/.well-known/acme-challenge/ping || true
+
+# 2. Сертификат без email (личный адрес не публикуем).
+sudo certbot certonly --webroot -w /var/www/certbot \
+  -d leadguard.kotelnikova-ek.ru --register-unsafely-without-email --agree-tos
+
+# 3. Финальный конфиг: 80 → 443, HSTS, security headers.
+sudo cp infrastructure/nginx/leadguard.conf /etc/nginx/sites-available/leadguard.conf
+sudo nginx -t && sudo systemctl restart nginx
+
+# 4. Приложение в production.
+sudo sed -i 's/^APP_ENV=.*/APP_ENV=production/' /etc/leadguard/leadguard.env
+sudo sed -i 's/^APP_COOKIE_SECURE=.*/APP_COOKIE_SECURE=true/' /etc/leadguard/leadguard.env
+sudo systemctl restart 'leadguard-*'
+
+# 5. Внешняя проверка.
+SMOKE_PASSWORD='<demo-password>' scripts/public_smoke.sh
+```
+
+`scripts/public_smoke.sh` проверяет редирект 80→443, TLS-цепочку, HSTS, `/health/live`, `/health/ready`, доступность `/metrics` только через токен и срок сертификата. Продление — `certbot.timer` (systemd), `certbot renew --dry-run` для проверки.
+
+Если домен ещё не резолвится, шаги 1–3 не выполняются: сертификат не выпустить. Nginx в этом состоянии остаётся на loopback, публичный вход в веб отсутствует.
 
 ## 9. Проверка после развёртывания
 
@@ -294,7 +333,7 @@ sudo ss -lntp | grep -E ':(80|443|6432|8000|5432)\b'
 curl -m 3 http://<private-ip>:80/   # должно быть отказано
 ```
 
-Публичные 80/443/5432/8000 недоступны: ingress security group их не разрешает.
+Публичные 80/443 намеренно открыты только для демо-домена и только для веб-слоя; 5432/8000/6432/9090/9100/9115 SG не разрешает.
 
 ## 10. Контролируемый релиз
 
@@ -335,9 +374,9 @@ release 85ac036 deployed and smoke-tested
 
 Релиз `b09fb7d` с amoCRM-адаптером развёрнут тем же `scripts/deploy.sh master --yes` 2026-12-01: миграции применились, smoke-тест — все 200, `SMOKE TEST PASSED`. На ревизии `b09fb7d` — 174 passed, из них 24 контрактных теста адаптера; на VM выполнены smoke и проверка `check_connection` к реальному аккаунту (HTTP 200). Токен передан только в `/etc/leadguard/leadguard.env`, вне Git и логов.
 
-### AutoSSH и TLS — только шаблоны
+### AutoSSH и TLS
 
-`infrastructure/client/leadguard-tunnel.service.example` — клиентский systemd/autossh-юнит для удержания туннеля (сайт `18080`, Prometheus `19090`). `infrastructure/nginx/leadguard-tls.conf.example` — серверный TLS-блок с редиректом и HSTS. Оба файла **не применялись и не проверялись**: нужны рабочая станция пользователя, домен, сертификат и расширение security group на 443. Пока они не применены, контур остаётся `APP_ENV=education` с доступом по SSH-туннелю.
+`infrastructure/client/leadguard-tunnel.service.example` — клиентский systemd/autossh-юнит для удержания туннеля (сайт `18080`, Prometheus `19090`); он **не применялся**. Серверный TLS больше не шаблон: `infrastructure/nginx/leadguard-bootstrap.conf` и `infrastructure/nginx/leadguard.conf` — рабочие конфиги для выпуска сертификата и финального режима, порядок — в §8.1. Пока A-запись не добавлена, контур остаётся `APP_ENV=education` с доступом по SSH-туннелю.
 
 ## 11. Rollback
 

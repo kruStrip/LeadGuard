@@ -1,13 +1,13 @@
 # LeadGuard — безопасность, RBAC и модель угроз
 
-**Статус:** прикладные меры реализованы и проверены; облачные меры проверены частично (security group, loopback-bind, systemd-hardening). IAM-сервисные аккаунты, Lockbox, Audit Trails, TLS БД и Cloud Backup не настроены. Документ не является юридическим заключением.
+**Статус:** прикладные меры реализованы и проверены; облачные меры проверены частично (security group, loopback-bind, systemd-hardening, Lockbox для ключей backup, off-site копия). Audit Trails, TLS БД и Cloud Backup не настроены; публичный TLS веб-слоя подготовлен, но ждёт DNS-записи. Документ не является юридическим заключением.
 
 ## 1. Принципы
 
 1. Tenant isolation на уровне приложения + составные FK в БД. `company_id` из запроса не доверенный.
 2. RBAC проверяется в backend для каждого объекта и каждого AI-инструмента.
 3. Секреты не хранятся в Git/логах/скриншотах/фикстурах; в БД — только ссылки.
-4. Учебный контур закрыт: публичных 80/443/6432 нет; доступ через SSH-туннель.
+4. Периметр: публично открыт только SSH из доверенного CIDR и веб-порты 80/443 для демонстрационного домена; PostgreSQL, API и metrics остаются на loopback. Публичный веб — осознанное отклонение от буквального N01, зафиксированное в `docs/acceptance.md`.
 5. Ошибки API не раскрывают stack trace, SQL и сырые ответы CRM.
 6. LLM и внешние ответы считаются недоверенными данными.
 
@@ -78,13 +78,13 @@
 
 ## 6. Облачные меры (фактически проверено / не настроено)
 
-- Security Groups: проверено — ingress только 22 из доверенного CIDR и 6432 из app-подсети; egress 443/53/123; публичных 80/443/5432/8000 нет.
-- OS: Ubuntu 24.04 LTS, отдельный системный пользователь `leadguard`, systemd-hardening, Nginx/API/PostgreSQL только на loopback.
-- IAM: доступ по OAuth-пользователю с ограниченными правами на folder; отдельные сервисные аккаунты для VM/функций/publisher **не создавались**.
-- Lockbox/KMS: **не настроены**; секреты сгенерированы на VM и лежат в `/etc/leadguard/leadguard.env` (root:leadguard 0640), `/etc/leadguard/alerting.env` (root:leadguard 0640) и `/root/leadguard-migrate.dsn` (0600).
+- Security Groups `leadguard-app`: ingress 22 из доверенного CIDR, 6432 из app-подсети, **80/443 с `0.0.0.0/0`** для публичного демо-домена (правила подписаны ACME/HTTPS); 5432/8000/9090/9100/9115 наружу не открыты. Публичный веб — отклонение от N01, см. `docs/acceptance.md`.
+- OS: Ubuntu 24.04 LTS, отдельный системный пользователь `leadguard`, systemd-hardening, Nginx/API/PostgreSQL только на loopback (Nginx получит публичный listener только после выпуска сертификата; backend и БД остаются на loopback).
+- IAM: сервисный аккаунт `leadguard-vm` (`ajeh58occpjh24kg49s`) привязан к ВМ; роли на folder: `storage.editor`, `lockbox.payloadViewer`, `viewer`. Ключи Object Storage не лежат на диске — выдаются из Lockbox на время backup-прогона.
+- Lockbox: секрет `leadguard-backup-s3` (`e6q01qaeleodo9bmcla9`, 2 записи) хранит ключ S3 для off-site backup. Payload читается только SA ВМ; версия секрета в журналы и Git не попадает. Прочие секреты приложения по-прежнему в `/etc/leadguard/leadguard.env` (root:leadguard 0640), `/etc/leadguard/alerting.env` (0640) и `/root/leadguard-migrate.dsn` (0600).
 - Audit Trails, Security Deck: **не подключены**.
 - TLS БД: **не настроен** — локальный PostgreSQL слушает loopback без TLS; порт 6432 зарезервирован под будущий managed-контур.
-- Cloud Backup: **не настроен**; работает ежедневный локальный `pg_dump` на той же VM (`/var/backups/leadguard`, root-only, 14 дней), плюс ручной backup/restore-скрипт. Off-site копия отсутствует.
+- Cloud Backup: managed-сервис **не настроен**; работает ежедневный локальный `pg_dump` (`/var/backups/leadguard`, root-only, 14 дней) + off-site копия в приватный bucket Object Storage (`leadguard-offsite-b1g1dkpiqk5a1e82n84t`, versioning, 30 дней). Restore drill из off-site копии пройден (`OFFSITE_RESTORE_VERIFIED`).
 - Мониторинг: Prometheus `127.0.0.1:9090`, node_exporter `127.0.0.1:9100`, blackbox_exporter `127.0.0.1:9115`. Наружу не публикуются, доступ — через SSH-туннель. Alertmanager не устанавливался: `leadguard-alerts.service` опрашивает локальный Prometheus API и отправляет одно сообщение на переход firing/recovery в Telegram (`api.telegram.org`). Это внешний канал, поэтому в сообщения уходят только имена алертов, severity и текст аннотаций; секреты и данные заявок не отправляются. Недоставленное сообщение повторяется на следующем опросе; состояние — `/var/lib/leadguard/telegram-alerts.json` (0600). Токен бота лежит только в `/etc/leadguard/alerting.env` (0640 root:leadguard), в Git и журнал не попадает. Полный отказ VM/сети по-прежнему некому заметить снаружи: это ограничение, а не замена дежурного.
 - Релизы: только `scripts/deploy.sh` из `/srv/leadguard.git`; `SMOKE_PASSWORD` обязателен, миграции идут отдельной ролью `leadguard_migrate`, приложение DDL не имеет.
 - UFW/Fail2ban: **не настраивались**; входящий доступ ограничен security group.

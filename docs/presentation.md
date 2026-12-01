@@ -120,7 +120,7 @@
 - Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
 - Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и шестью systemd-сервисами. Smoke test, load test (p95 180.8 мс) и restore drill пройдены; pytest — 189 passed локально и 189 passed на VM (`a0dddc5`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Не развёрнуты: managed PostgreSQL, Object Storage, Cloud Function, DataLens/Monium/Lockbox; публичный TLS/AutoSSH не заявляются, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и шестью systemd-сервисами. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 189 passed локально и 189 passed на VM (`a0dddc5`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup в Object Storage, Lockbox для ключей backup и подготовленный публичный TLS (ждёт A-записи домена). Не развёрнуты: managed PostgreSQL, Cloud Function, DataLens/Monium; AutoSSH не заявляется, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет; публичный веб — осознанное отклонение от N01.
 
 ---
 
@@ -166,11 +166,12 @@
 
 **Не подтверждено:**
 
-- RPO/RTO managed PostgreSQL, off-site backup и WAL/PITR — BLOCKED;
-- публичный TLS, AutoSSH и production-режим — BLOCKED (только шаблоны);
+- RPO/RTO managed PostgreSQL и WAL/PITR — BLOCKED (managed не оплачивается);
+- off-site backup — сделано (Object Storage + проверенное восстановление);
+- публичный TLS — подготовлен, ждёт A-записи домена; AutoSSH и production-режим — BLOCKED;
 - внешний наблюдатель за полным отказом VM — BLOCKED (Telegram-канал живёт на той же VM);
 - полный API amoCRM, вебхуки и высокие нагрузки — NOT TESTED;
-- DataLens/Monium/Lockbox — BLOCKED.
+- DataLens/Monium — BLOCKED; Lockbox подключён для ключей backup.
 
 ---
 

@@ -72,5 +72,6 @@ jobs:
           test -f docs/architecture.md
           test -f docs/security.md
           test -f docs/acceptance.md
+          test -f docs/ci-cd.md
           test -f docs/PROGRESS.md
           test -f docs/runbooks/restore.md

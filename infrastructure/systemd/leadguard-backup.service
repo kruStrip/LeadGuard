@@ -8,6 +8,11 @@ Requires=postgresql.service
 Type=oneshot
 User=root
 Group=root
+# Off-site copy in Object Storage. The static key itself is fetched from
+# Lockbox at run time, so only the bucket name is configured here.
+Environment=BACKUP_S3_BUCKET=leadguard-offsite-b1g1dkpiqk5a1e82n84t
+Environment=BACKUP_S3_PREFIX=postgres
+Environment=BACKUP_S3_RETENTION_DAYS=30
 ExecStart=/usr/local/sbin/leadguard-backup.sh
 Nice=10
 IOSchedulingClass=best-effort

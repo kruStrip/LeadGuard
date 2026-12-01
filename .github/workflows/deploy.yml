@@ -1,0 +1,56 @@
+name: Deploy
+
+# Continuous delivery to the demo VM. The job runs on a self-hosted runner that
+# lives inside the VM, so GitHub never needs SSH access to the host and no
+# private key is stored in repository secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to deploy
+        required: true
+        default: master
+        type: string
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-leadguard
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Labels are assigned by the runner registration; see docs/ci-cd.md.
+    runs-on: [self-hosted, linux, x64, leadguard]
+    timeout-minutes: 30
+    steps:
+      - name: Describe target
+        env:
+          # A tag push deploys the exact commit that was tagged; a manual run
+          # deploys the ref chosen by the operator.
+          DEPLOY_REF: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
+        run: |
+          echo "repository: $GITHUB_REPOSITORY"
+          echo "workflow ref: $GITHUB_REF"
+          echo "deploy ref: $DEPLOY_REF"
+          echo "commit: $GITHUB_SHA"
+
+      - name: Deploy, migrate, restart and smoke-test
+        env:
+          # Used only by scripts/smoke_test.py; never printed.
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+          DEPLOY_REF: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SMOKE_PASSWORD:-}" ]; then
+            echo "SMOKE_PASSWORD secret is not configured" >&2
+            exit 1
+          fi
+          # The runner user may run only this root-owned copy, and only with
+          # env variables (sudoers SETENV). The copy is installed manually
+          # from scripts/deploy.sh; see docs/ci-cd.md.
+          sudo -n SMOKE_PASSWORD="$SMOKE_PASSWORD" \
+            /usr/local/sbin/leadguard-deploy.sh "$DEPLOY_REF" --yes

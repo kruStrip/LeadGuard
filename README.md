@@ -1,5 +1,8 @@
 # LeadGuard
 
+[![CI](https://github.com/kruStrip/LeadGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/kruStrip/LeadGuard/actions/workflows/ci.yml)
+[![Deploy](https://github.com/kruStrip/LeadGuard/actions/workflows/deploy.yml/badge.svg)](https://github.com/kruStrip/LeadGuard/actions/workflows/deploy.yml)
+
 **Контроль надёжности передачи заявок из источников в CRM.**
 
 LeadGuard — учебно-практический B2B-сервис, который отвечает на три вопроса эксплуатации интеграций:
@@ -25,7 +28,7 @@ LeadGuard — учебно-практический B2B-сервис, котор
 | Наблюдаемость | JSON-логи с request/trace ID, `/metrics` Prometheus, heartbeat воркеров, freshness проверок, алерты и дашборд |
 | BI | SQL-представления и API-аналитика с явным контролем знаменателей |
 | AI | Пять фиксированных ролей с read-only tenant-scoped инструментами; детерминированный адаптер по умолчанию |
-| Инфраструктура | Terraform для Yandex Cloud (без автоматического `apply`), systemd, Nginx, автоматический backup, Prometheus на VM, deploy-скрипт, CI, runbooks |
+| Инфраструктура | Terraform для Yandex Cloud (без автоматического `apply`), systemd, Nginx, автоматический backup с off-site копией, Prometheus на VM, deploy-скрипт, CI/CD, runbooks |
 | Тесты | 189 тестов на реальном PostgreSQL: unit, integration, contract, security, E2E; пройдены локально и на облачной VM (исторический прогон 174 на `62a6674`) |
 
 ## Стек
@@ -120,6 +123,13 @@ Seed создаёт 3 компании, 9 пользователей, 5 исто
 
 Фактический результат текущей ревизии: **189 passed, 1 warning** локально за 75.41 с (Python 3.14) и на облачной VM за 103.13 с (Python 3.12.3, ревизия `a0dddc5`, временная тестовая БД); на `b09fb7d` локально — 174 passed, на `62a6674` на VM — 174 passed. Ruff и mypy без замечаний. Подробности — в [`docs/testing.md`](docs/testing.md) и [`docs/evidence/acceptance-run.md`](docs/evidence/acceptance-run.md).
 
+## CI/CD
+
+- **CI** (`.github/workflows/ci.yml`) на каждый push и pull request: ruff, mypy, compileall, pytest на PostgreSQL 17, `terraform fmt -check` и проверка обязательных документов.
+- **CD** (`.github/workflows/deploy.yml`) — вручную (`workflow_dispatch`) или по тегу `v*`: self-hosted runner внутри VM выполняет `deploy.sh` (fetch → migrate → restart → smoke). SSH для GitHub не открывается, ключи в секретах не хранятся.
+
+Подробности, установка раннера и откат — в [`docs/ci-cd.md`](docs/ci-cd.md).
+
 ## Структура репозитория
 
 ```text
@@ -139,16 +149,16 @@ docs/                   требования, архитектура, ADR, runbo
 
 - [Требования](docs/requirements.md) · [Архитектура](docs/architecture.md) · [Модель данных](docs/data-model.md) · [Безопасность](docs/security.md)
 - [ADRs](docs/adr/) · [Backlog](docs/backlog.md) · [Приёмка](docs/acceptance.md) · [Прогресс](docs/PROGRESS.md)
-- [Развёртывание](docs/deployment.md) · [Эксплуатация](docs/operations.md) · [Backup/restore](docs/backup-restore.md) · [Runbook восстановления](docs/runbooks/restore.md)
+- [Развёртывание](docs/deployment.md) · [CI/CD](docs/ci-cd.md) · [Эксплуатация](docs/operations.md) · [Backup/restore](docs/backup-restore.md) · [Runbook восстановления](docs/runbooks/restore.md)
 - [API](docs/api.md) · [Тестирование](docs/testing.md) · [Демонстрация](docs/demo.md) · [Презентация](docs/presentation.md) · [Расходы](docs/costs.md) · [Hardening](docs/security-hardening.md)
 
 ## Границы и честный статус
 
 - **amoCRM подключена и проверена**: внешняя интеграция с долгоживущим токеном; синтетическая сделка `16828203` доставлена в воронку `LeadGuard` и сверена (`accepted:verified`, HTTP 200). Покрыты только используемые ресурсы API (account/leads/notes); полный API amoCRM и вебхуки не заявляются. Для локальной демонстрации без внешней CRM остаётся эмулятор.
-- **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; доступ через SSH-туннель, публичных портов нет. Managed PostgreSQL и Object Storage выключены. Релизы идут через bare-репозиторий на VM и `scripts/deploy.sh`. Фактические расходы и бюджет — в `docs/costs.md`.
-- **Backup и мониторинг**: ежедневный `pg_dump` по таймеру (03:30 UTC, 14 дней, артефакт проверен восстановлением), Prometheus/node/blackbox на loopback. Копия лежит на той же VM, off-site backup не настроен. Alertmanager нет; `leadguard-alerts` отправляет firing/recovery в Telegram, но полный отказ VM снаружи не наблюдается.
+- **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами. SSH доступен только из доверенного CIDR, API/PostgreSQL/metrics — на loopback; публично открыты только 80/443 для демо-домена (осознанное отклонение от N01). Managed PostgreSQL не создавался. Фактические расходы и бюджет — в `docs/costs.md`.
+- **Backup и мониторинг**: ежедневный `pg_dump` по таймеру (03:30 UTC, 14 дней, артефакт проверен восстановлением) плюс off-site копия в приватный bucket Object Storage (30 дней, ключи из Lockbox, восстановление из копии проверено — `OFFSITE_RESTORE_VERIFIED`). Prometheus/node/blackbox на loopback. Alertmanager нет; `leadguard-alerts` отправляет firing/recovery в Telegram, но полный отказ VM снаружи не наблюдается.
 - **Load test и restore drill** выполнены локально и на облачной VM (load p95 180.8 мс; restore counts/SHA-256 совпали, RTO 1 с на 532 KB). Отказ API/БД проверен: readiness 503, алерты `firing` и recovery. Managed PostgreSQL, RPO near-zero и RTO продового объёма не подтверждены.
-- **AutoSSH и публичный TLS** не настроены — в репозитории есть только не применённые шаблоны; production-режим не заявляется.
+- **Публичный TLS** подготовлен: SG-правила 80/443, bootstrap- и финальный конфиги Nginx, `scripts/public_smoke.sh`, Certbot и `certbot.timer`. Включение ждёт A-записи `leadguard.kotelnikova-ek.ru`; до неё Nginx слушает loopback, `APP_ENV=education`. AutoSSH остаётся шаблоном.
 - Одна ВМ — осознанное ограничение учебного контура; HA/SLA не заявляются.
 - AI-адаптер по умолчанию детерминированный; облачная модель может только пересказывать уже проверенные результаты инструментов.
 - Юридическое соответствие 152-ФЗ не заявляется: используются только синтетические данные, для коммерческого контура нужна отдельная правовая оценка.

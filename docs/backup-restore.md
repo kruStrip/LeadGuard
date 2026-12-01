@@ -8,7 +8,7 @@
 | Целевой RTO | ≤ 4 ч |
 | Полная копия | ежедневно, `pg_dump --format=custom`; на VM — таймер `leadguard-backup.timer` |
 | WAL/непрерывное архивирование | не настроено: локальный PostgreSQL без WAL-архивации; для managed — средствами облака |
-| Хранение | `/var/backups/leadguard` на той же VM, root-only, 14 дней; off-site копия **не настроена** |
+| Хранение | `/var/backups/leadguard` на той же VM, root-only, 14 дней; **off-site копия** в Object Storage, 30 дней |
 | Шифрование | дампы не шифруются отдельно; ключи/секреты в дамп не входят; шифрование хранилища не заявляется |
 | Проверка | restore drill после изменения схемы и не реже 1 раза в месяц |
 | Доступ | только root на VM; аудит доступа — журнал systemd |
@@ -54,7 +54,15 @@ sudo systemctl daemon-reload && sudo systemctl enable --now leadguard-backup.tim
 
 Первый прогон: dump 549 995 B, SHA-256 `a666d4bb5fa1e67e299b3ef1d24235cda8cc2695cae1bf69f03172b7f22fabe7`. Артефакт восстановлен во временную БД и сверен с источником: 1000 заявок совпали, `BACKUP_ARTIFACT_VERIFIED`.
 
-**Ограничение:** копия лежит на той же VM и том же диске, что и БД. Она защищает от ошибочного `DELETE`, неудачной миграции и порчи данных приложением, но не от потери диска/VM. Off-site копия (Object Storage) требует платного ресурса и решения владельца — `BLOCKED`.
+### Off-site копия в Object Storage (настроена 2026-12-01)
+
+- Bucket `leadguard-offsite-b1g1dkpiqk5a1e82n84t`, приватный, versioning включён, лимит 1 GiB (free tier — 1 ГБ).
+- Скрипт после локального дампа загружает `<prefix>/leadguard-<stamp>.dump` и `.dump.sha256` через `aws s3` (awscli 1.46.3 в `/opt/awscli`), проверяет `ContentLength` у загруженного объекта и удаляет копии старше `BACKUP_S3_RETENTION_DAYS=30`.
+- Статические ключи S3 **не лежат на диске**: скрипт получает их из Lockbox-секрета `leadguard-backup-s3` (`lockbox.payloadViewer` у SA ВМ), авторизуясь metadata-токеном ВМ. Ключи живут только в переменных процесса.
+- Версия снимка: `postgres/leadguard-20261201T181906Z.dump`, 629 368 B, SHA-256 `1109bac45a19c6bae2941d89df6305f0795f7f8b7c6059b0f003b1a3fc2ff84a`.
+- Restore drill **из Object Storage** (скачивание → `sha256sum -c` → `pg_restore` во временную БД → сверка counts): PASS; `OFFSITE_RESTORE_VERIFIED`. Подробности — [`docs/evidence/offsite-restore.md`](evidence/offsite-restore.md).
+
+**Остаточное ограничение:** off-site копия лежит в том же облаке и том же платёжном аккаунте, что и ВМ. Это защищает от потери диска/ВМ, но не от потери аккаунта; второй регион/провайдер не настраивался (бюджет). Шифрование на клиенте не выполняется: дампы не содержат секретов, но могут содержать синтетические персональные данные.
 
 ## 4. Проверка восстановлением
 
@@ -96,7 +104,7 @@ restored counts: (совпадают)
 RESTORE VERIFIED: critical row counts match
 ```
 
-**Статус:** локальный drill PASS и restore drill на облачной VM PASS (1000 leads, counts + SHA-256, RTO 1 с на 532 KB синтетики). Дополнительно проверен артефакт автоматического backup: 1000 заявок совпали, `BACKUP_ARTIFACT_VERIFIED`. На VM используется локальный PostgreSQL; managed PostgreSQL не создавался. Отказ локального PostgreSQL проверен учением (readiness 503, алерт `firing`); управляемый отказ managed-кластера, RPO near-zero и off-site копия — **BLOCKED**.
+**Статус:** локальный drill PASS и restore drill на облачной VM PASS (1000 leads, counts + SHA-256, RTO 1 с на 532 KB синтетики). Дополнительно проверен артефакт автоматического backup: 1000 заявок совпали, `BACKUP_ARTIFACT_VERIFIED`. Off-site артефакт из Object Storage также скачан, проверен по SHA-256 и восстановлен во временную БД: `OFFSITE_RESTORE_VERIFIED`. На VM используется локальный PostgreSQL; managed PostgreSQL не создавался. Отказ локального PostgreSQL проверен учением (readiness 503, алерт `firing`); управляемый отказ managed-кластера и RPO near-zero — **BLOCKED** (managed не оплачивается).
 
 Во время прогона найден и исправлен дефект: скрипт обращался к таблице `audit_log` вместо фактической `audit_logs`. После исправления проверка проходит.
 
@@ -106,7 +114,7 @@ RESTORE VERIFIED: critical row counts match
 - Отдельно хранить копию перед миграцией/релизом.
 - Старые копии удалять по политике, не оставлять в publicly readable bucket.
 - Проверять контрольную сумму перед восстановлением.
-- Не хранить дампы на той же VM, что и БД, если это единственная копия. **В текущем учебном контуре это единственная копия** — осознанное ограничение бюджета; off-site копия не настроена.
+- Off-site копия хранится 30 дней; bucket приватный, versioning включён, лимит 1 GiB; статические ключи S3 выдаются из Lockbox только на время прогона.
 
 ## 6. Восстановление
 

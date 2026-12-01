@@ -112,9 +112,9 @@
 | C | 7 | 0 | 0 |
 | D | 7 | 0 | 0 |
 | E | 6 | 0 | 0 |
-| F | 9 | 0 (S3/Cloud Function/DataLens/облачная модель отмечены как BLOCKED внутри пунктов) | 0 |
-| G | 4 | 0 (off-site/managed RPO отмечены внутри G-02) | 0 |
+| F | 9 | 0 (Cloud Function/DataLens отмечены как BLOCKED внутри пунктов) | 0 |
+| G | 4 | 0 (managed RPO отмечен внутри G-02) | 0 |
 | H | 4 | 0 | 0 |
 | I | 1 | 0 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `62a6674` — 174 passed, ранее на `85ac036` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Cloud Function, DataLens/Monium/Lockbox, managed PostgreSQL/S3, off-site backup, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH/TLS остаются `BLOCKED`/`NOT RUN`, а не выполненными пунктами.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `62a6674` — 174 passed, ранее на `85ac036` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup. Cloud Function, DataLens/Monium, managed PostgreSQL/S3-бэкенд документов, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH остаются `BLOCKED`/`NOT RUN`. Публичный TLS подготовлен и ждёт A-записи домена — это осознанное отклонение от N01, а не выполненный пункт.

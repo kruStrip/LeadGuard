@@ -137,11 +137,11 @@ scripts/backup_check.sh
 | N02 в облаке | PASS | VM loopback: p95 180.8 мс, 200/200 |
 | N03 обнаружение сбоя БД ≤10 мин | PASS (VM drill) | readiness 503, алерт firing ≤95 с |
 | RPO/RTO на managed PostgreSQL | BLOCKED | нет кластера/бэкапов; локальный RTO 1 с на 532 KB |
-| Off-site backup / WAL/PITR | BLOCKED | копия на той же VM, Object Storage не создан |
-| Публичный TLS/AutoSSH | BLOCKED | только шаблоны, не применены |
+| Off-site backup / WAL/PITR | PASS (off-site) / BLOCKED (WAL) | ежедневная копия в Object Storage, восстановление проверено; WAL/PITR не настроен |
+| Публичный TLS/AutoSSH | PARTIAL / BLOCKED | TLS-конфиги и Certbot готовы, ждут A-записи; AutoSSH — только шаблон |
 | Внешняя доставка алертов | PASS (Telegram) | `leadguard-alerts` опрашивает Prometheus API; baseline и тестовое сообщение доставлены. Полный отказ VM снаружи не наблюдается |
 | Реальная amoCRM | PASS (real account) | external integration; delivery `16828203` — `accepted:verified`; см. evidence §10 |
-| DataLens/Monium/Lockbox | BLOCKED | нет доступа/ресурсов |
+| DataLens/Monium | BLOCKED | нет доступа/ресурсов; Lockbox подключён для ключей backup |
 | Penetration test | NOT RUN | вне объёма |
 | Аудит зависимостей | NOT RUN | нет lock/audit-пайплайна |
 | Antivirus scanning | NOT IMPLEMENTED | структурная проверка не заменяет AV |
