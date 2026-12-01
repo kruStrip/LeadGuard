@@ -455,6 +455,27 @@ $ sudo journalctl -u leadguard-alerts -n 3 --no-pager
 
 Логи: `httpx`/`httpcore` переведены в `WARNING`, а фильтр вырезает шаблон `bot<digits>:<secret>` из любого сообщения. Проверено журналом после перезапуска: строк `HTTP Request ... bot...` нет. Токен хранится только в `/etc/leadguard/alerting.env`; в Git его нет.
 
+### Ротация токена
+
+При отладке нотификатора токен попал в журнал. Журнал выгружен в `/root/leadguard-journal-20261201.txt` (`0600`, root), токен в выгрузке заменён на `<redacted>`, live-журнал очищен; поиск по шаблону `bot<digits>:<secret>` даёт 0 совпадений. В Git и рабочем дереве токена нет.
+
+2026-12-01 в 17:22 UTC пользователь отозвал старый токен в BotFather и установил новый через `sudo /opt/leadguard/scripts/set_telegram_token.sh`: ввод скрыт, файл обновлён атомарно, сервис перезапущен.
+
+```text
+$ systemctl is-active leadguard-alerts
+active
+$ sudo stat -c '%a %U:%G %n' /etc/leadguard/alerting.env
+640 root:leadguard /etc/leadguard/alerting.env
+$ sudo -u leadguard bash -c 'set -a; . /etc/leadguard/alerting.env; set +a; \
+    exec /opt/leadguard/.venv/bin/python -m app.modules.notifications.telegram --test-message'
+... INFO leadguard.telegram_alerts: test message delivered
+exit 0
+$ sudo sh -c 'journalctl -u leadguard-alerts --no-pager | grep -cE "[0-9]{6,}:[A-Za-z0-9_-]{20,}"'
+0
+```
+
+Состояние нотификатора после ротации сохранилось: один `LeadGuardOpenSev1Incident`, повторных сообщений без смены состояния нет. Сам старый токен на отказ не проверялся, потому что он нигде не сохраняется; факт отзыва подтверждён пользователем.
+
 ### Что этот раздел не подтверждает
 
 - Полный отказ VM, диска или сети: нотификатор живёт на той же VM и не сможет сообщить о собственной недоступности; внешнего наблюдателя нет.
