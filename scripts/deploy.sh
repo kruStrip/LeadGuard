@@ -3,16 +3,23 @@
 # Never destructive; a schema rollback is a separate, manual decision.
 #
 # Usage:
-#   sudo scripts/deploy.sh <git-ref> --yes
+#   sudo SMOKE_PASSWORD='...' scripts/deploy.sh <git-ref> --yes
 #
 # Environment:
 #   APP_DIR=/opt/leadguard
+#   APP_USER=leadguard          # owner of the checkout, venv and application files
 #   VENV_DIR=$APP_DIR/.venv
+#   ENV_FILE=/etc/leadguard/leadguard.env
+#   MIGRATE_DSN_FILE=/root/leadguard-migrate.dsn
+#   SMOKE_PASSWORD              # required: password of the smoke-test admin
 #   SERVICE_NAMES="leadguard-api leadguard-publisher leadguard-delivery leadguard-reconcile leadguard-checks"
 set -euo pipefail
 
 app_dir="${APP_DIR:-/opt/leadguard}"
+app_user="${APP_USER:-leadguard}"
 venv_dir="${VENV_DIR:-$app_dir/.venv}"
+env_file="${ENV_FILE:-/etc/leadguard/leadguard.env}"
+migrate_dsn_file="${MIGRATE_DSN_FILE:-/root/leadguard-migrate.dsn}"
 ref="${1:-}"
 confirm="${2:-}"
 
@@ -20,35 +27,71 @@ if [[ -z "$ref" || "$confirm" != "--yes" ]]; then
   echo "usage: $0 <git-ref> --yes" >&2
   exit 2
 fi
+if [[ -z "${SMOKE_PASSWORD:-}" ]]; then
+  echo "SMOKE_PASSWORD is required for the post-deploy smoke test" >&2
+  exit 2
+fi
+
+if [[ $EUID -eq 0 ]]; then
+  as_app() { runuser -u "$app_user" -- "$@"; }
+  as_root() { "$@"; }
+else
+  as_app() { "$@"; }
+  as_root() { sudo "$@"; }
+fi
 
 cd "$app_dir"
-echo "current release: $(git rev-parse --short HEAD)"
-echo "target release:  $(git rev-parse --short "$ref")"
+echo "current release: $(as_app git rev-parse --short HEAD)"
+target="$(as_app git rev-parse --verify --short "$ref^{commit}")"
+echo "target release:  $target"
 
 echo "NOTE: take and verify a backup before deploying any migration."
 if [[ -n "${BACKUP_SOURCE_DSN:-}" && -n "${BACKUP_TARGET_DSN:-}" ]]; then
   "$app_dir/scripts/backup_check.sh"
 fi
 
-git fetch --tags --prune
-git checkout --detach "$ref"
+as_app git fetch --tags --prune
+as_app git checkout --detach "$ref"
 
-"$venv_dir/bin/python" -m pip install --upgrade --no-input -e "$app_dir"
-"$venv_dir/bin/python" -m app.cli migrate
+as_app "$venv_dir/bin/python" -m pip install --upgrade --no-input -e "$app_dir"
+
+# Load application settings for the smoke test and the migration URL. The
+# application role cannot run DDL, so migrations use the dedicated DSN file.
+if [[ -r "$env_file" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$env_file"
+  set +a
+fi
+if [[ -r "$migrate_dsn_file" ]]; then
+  ALEMBIC_DATABASE_URL="$(tr -d '\r\n' < "$migrate_dsn_file")"
+  export ALEMBIC_DATABASE_URL
+fi
+if [[ -z "${ALEMBIC_DATABASE_URL:-}" ]]; then
+  echo "migration failed: ALEMBIC_DATABASE_URL is not set and $migrate_dsn_file is unreadable" >&2
+  exit 1
+fi
+
+as_app env ALEMBIC_DATABASE_URL="$ALEMBIC_DATABASE_URL" \
+  "$venv_dir/bin/python" -m app.cli migrate
 
 services="${SERVICE_NAMES:-leadguard-api leadguard-publisher leadguard-delivery leadguard-reconcile leadguard-checks}"
 for service in $services; do
-  sudo systemctl restart "$service"
+  as_root systemctl restart "$service"
 done
 
 sleep 3
 for service in $services; do
   if ! systemctl is-active --quiet "$service"; then
     echo "service failed: $service" >&2
-    sudo journalctl -u "$service" -n 50 --no-pager >&2
+    as_root journalctl -u "$service" -n 50 --no-pager >&2
     exit 1
   fi
 done
 
-"$venv_dir/bin/python" scripts/smoke_test.py --base-url "http://127.0.0.1:8000"
-echo "release $ref deployed and smoke-tested"
+smoke_args=(--base-url "http://127.0.0.1:8000" --password "$SMOKE_PASSWORD")
+if [[ -n "${METRICS_TOKEN:-}" ]]; then
+  smoke_args+=(--metrics-token "$METRICS_TOKEN")
+fi
+as_app "$venv_dir/bin/python" scripts/smoke_test.py "${smoke_args[@]}"
+echo "release $target deployed and smoke-tested"

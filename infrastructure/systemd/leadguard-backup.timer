@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily LeadGuard PostgreSQL logical backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+Persistent=true
+RandomizedDelaySec=600
+Unit=leadguard-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=LeadGuard PostgreSQL logical backup
+Documentation=file:///opt/leadguard/docs/backup-restore.md
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/local/sbin/leadguard-backup.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+# Fail loudly in the journal; external alert delivery is not configured.
+StandardOutput=journal
+StandardError=journal
