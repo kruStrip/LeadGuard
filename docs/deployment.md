@@ -340,7 +340,7 @@ release 85ac036 deployed and smoke-tested
 - Managed PostgreSQL и Object Storage выключены; их включение — платное действие и меняет контур.
 - `APP_ENV=education` из-за loopback-HTTP; production-режим с Secure-cookie и публичным TLS не развёрнут.
 - Реальная amoCRM подключена как внешняя интеграция (долгоживущий токен, scope «Доступ к данным аккаунта»). Токен хранится только в `/etc/leadguard/leadguard.env` (`0640 root:leadguard`). Проверена доставка синтетической заявки в воронку `11555110` (сделка `16828203`, `accepted:verified`); см. `docs/evidence/acceptance-run.md` §10.
-- В amo-market видны две записи `LeadGuard`: используется ID `77f42f2c-8ae0-4f30-ab31-0bbef3714af7`, вторая — неудалённый дубликат. Эмулятор в текущем контуре выключен; интеграции seed-компаний остаются `emulator` и штатно пропускаются сверкой.
+- В amo-market остаётся одна запись `LeadGuard` — рабочая интеграция ID `77f42f2c-8ae0-4f30-ab31-0bbef3714af7`. Дубликат `19692b11-4435-45ad-8241-01d80a1080dd` удалён вручную через «Редактировать → Удалить интеграцию»; после удаления `check_connection` рабочей интеграции снова вернул HTTP 200. Эмулятор в текущем контуре выключен; интеграции seed-компаний остаются `emulator` и штатно пропускаются сверкой.
 - Cloud Function, DataLens, Monium, Lockbox не развёрнуты.
 - Prometheus и exporters слушают только loopback; Alertmanager и внешние уведомления отсутствуют.
 - Бюджетный алерт не останавливает ресурсы; контроль ручной.
