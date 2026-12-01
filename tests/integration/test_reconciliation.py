@@ -9,6 +9,7 @@ import sqlalchemy as sa
 from tests.helpers import lead_document, post_lead
 
 from app.core.clock import get_clock
+from app.core.errors import ConfigurationError
 from app.db.models import Check, Incident, Lead, Outbox
 from app.modules.delivery.service import process_due
 from app.modules.reconciliation.service import candidates, reconcile
@@ -29,6 +30,15 @@ def _delivered(client, seeded, db, emulator) -> tuple[uuid.UUID, str]:
     lead = db.get(Lead, lead_id)
     assert lead.status == "DELIVERED"
     return lead_id, lead.trace_id
+
+
+def test_reconciliation_skips_when_no_crm_is_configured(client, seeded, db) -> None:
+    def disabled(_integration):
+        raise ConfigurationError("emulator disabled", code="emulator_disabled")
+
+    report = reconcile(db, adapter_factory=disabled)
+    assert report.checked == 0
+    assert report.unavailable == 0
 
 
 def test_candidates_select_problem_leads_only(client, seeded, db, emulator) -> None:

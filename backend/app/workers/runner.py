@@ -98,7 +98,19 @@ def run(name: str, *, once: bool = False) -> None:
             last_beat = now
         if once:
             break
-        _stop.wait(max(0.2, interval - (time.monotonic() - started)))
+        # Wake up while waiting so a worker with a long interval (for example
+        # reconciliation every 300 s) still records a heartbeat every
+        # WORKER_HEARTBEAT_SECONDS instead of looking stale between runs.
+        next_run = started + max(0.2, interval)
+        while not _stop.is_set():
+            remaining = next_run - time.monotonic()
+            if remaining <= 0:
+                break
+            _stop.wait(min(1.0, remaining))
+            now = time.monotonic()
+            if now - last_beat >= settings.worker_heartbeat_seconds:
+                _beat(name, {"iteration_ok": True})
+                last_beat = now
     log.info("worker stopped", extra={"worker": name})
 
 

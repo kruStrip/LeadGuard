@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
@@ -11,10 +12,14 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import get_clock
 from app.core.config import get_settings
+from app.core.errors import ConfigurationError, ValidationFailed
+from app.core.logging import get_logger
 from app.core.metrics import RECONCILIATION_LAST
 from app.db.models import Check, Integration, Lead
 from app.modules.delivery.service import AdapterFactory, build_adapter, verify_lead
 from app.modules.events.service import record_event
+
+log = get_logger("leadguard.reconciliation")
 
 
 @dataclass
@@ -27,7 +32,37 @@ class ReconciliationReport:
     retry_scheduled: int = 0
 
 
-def candidates(db: Session, company_id: uuid.UUID | None, now, limit: int = 50) -> list[Lead]:
+def usable_integration_ids(db: Session, adapter_factory: AdapterFactory) -> list[uuid.UUID]:
+    """Integration IDs whose CRM adapter can actually be constructed.
+
+    An emulator integration cannot be used when the emulator is disabled and a
+    real CRM integration is useless without credentials. Reporting those leads
+    as "unavailable" on every run would rewrite the same rows forever, so the
+    reconciler ignores them instead of crashing the worker.
+    """
+    usable: list[uuid.UUID] = []
+    for integration in db.scalars(sa.select(Integration)):
+        try:
+            adapter = adapter_factory(integration)
+        except (ConfigurationError, ValidationFailed):
+            continue
+        capabilities = getattr(adapter, "capabilities", {})
+        with contextlib.suppress(Exception):
+            adapter.close()
+        if capabilities.get("verified") is False:
+            continue
+        usable.append(integration.id)
+    return usable
+
+
+def candidates(
+    db: Session,
+    company_id: uuid.UUID | None,
+    now,
+    limit: int = 50,
+    *,
+    integration_ids: list[uuid.UUID] | None = None,
+) -> list[Lead]:
     settings = get_settings()
     interval = timedelta(seconds=settings.reconciliation_interval_seconds)
     stale_before = now - interval
@@ -48,6 +83,10 @@ def candidates(db: Session, company_id: uuid.UUID | None, now, limit: int = 50) 
     )
     if company_id is not None:
         stmt = stmt.where(Lead.company_id == company_id)
+    if integration_ids is not None:
+        if not integration_ids:
+            return []
+        stmt = stmt.where(Lead.integration_id.in_(integration_ids))
     stmt = stmt.order_by(Lead.last_verified_at.asc().nullsfirst(), Lead.received_at).limit(limit)
     return list(db.scalars(stmt))
 
@@ -62,7 +101,15 @@ def reconcile(
 ) -> ReconciliationReport:
     current = now or get_clock().now()
     report = ReconciliationReport()
-    leads = candidates(db, company_id, current, limit)
+    integration_ids = usable_integration_ids(db, adapter_factory)
+    if not integration_ids:
+        # No CRM is configured in this environment. This is a normal state for
+        # the education contour: the worker still heartbeats, and the condition
+        # is documented instead of being reported as a failed verification.
+        log.warning("reconciliation skipped: no usable CRM integration is configured")
+        RECONCILIATION_LAST.set(current.timestamp())
+        return report
+    leads = candidates(db, company_id, current, limit, integration_ids=integration_ids)
     for lead in leads:
         status_before = lead.status
         result = verify_lead(db, lead, adapter_factory=adapter_factory, now=current)
