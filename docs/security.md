@@ -1,6 +1,6 @@
 # LeadGuard — безопасность, RBAC и модель угроз
 
-**Статус:** прикладные меры реализованы и проверены; облачные меры проверены частично (security group, loopback-bind, systemd-hardening, Lockbox для ключей backup, off-site копия). Audit Trails, TLS БД и Cloud Backup не настроены; публичный TLS веб-слоя подготовлен, но ждёт DNS-записи. Документ не является юридическим заключением.
+**Статус:** прикладные меры реализованы и проверены; облачные меры проверены частично (security group, loopback-bind, systemd-hardening, Lockbox для ключей backup, off-site копия). Audit Trails, TLS БД и Cloud Backup не настроены; публичный TLS веб-слоя выпущен и проверен 2026-12-01 (`docs/evidence/public-tls.md`). Документ не является юридическим заключением.
 
 ## 1. Принципы
 
@@ -79,7 +79,7 @@
 ## 6. Облачные меры (фактически проверено / не настроено)
 
 - Security Groups `leadguard-app`: ingress 22 из доверенного CIDR, 6432 из app-подсети, **80/443 с `0.0.0.0/0`** для публичного демо-домена (правила подписаны ACME/HTTPS); 5432/8000/9090/9100/9115 наружу не открыты. Публичный веб — отклонение от N01, см. `docs/acceptance.md`.
-- OS: Ubuntu 24.04 LTS, отдельный системный пользователь `leadguard`, systemd-hardening, Nginx/API/PostgreSQL только на loopback (Nginx получит публичный listener только после выпуска сертификата; backend и БД остаются на loopback).
+- OS: Ubuntu 24.04 LTS, отдельный системный пользователь `leadguard`, systemd-hardening. Nginx слушает публичные 80/443 (TLS 1.2/1.3, HSTS, ACME + redirect), API и PostgreSQL остаются на loopback. Сертификат Let's Encrypt действителен до 2027-03-01, продление — `certbot.timer`.
 - IAM: сервисный аккаунт `leadguard-vm` (`ajeh58occpjh24kg49s`) привязан к ВМ; роли на folder: `storage.editor`, `lockbox.payloadViewer`, `viewer`. Ключи Object Storage не лежат на диске — выдаются из Lockbox на время backup-прогона.
 - Lockbox: секрет `leadguard-backup-s3` (`e6q01qaeleodo9bmcla9`, 2 записи) хранит ключ S3 для off-site backup. Payload читается только SA ВМ; версия секрета в журналы и Git не попадает. Прочие секреты приложения по-прежнему в `/etc/leadguard/leadguard.env` (root:leadguard 0640), `/etc/leadguard/alerting.env` (0640) и `/root/leadguard-migrate.dsn` (0600).
 - Audit Trails, Security Deck: **не подключены**.

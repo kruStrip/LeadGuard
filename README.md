@@ -13,6 +13,8 @@ LeadGuard — учебно-практический B2B-сервис, котор
 
 Система не обещает «100% доставку» и не выдаёт HTTP 2xx за доказательство записи в CRM. Она фиксирует факты, сверяет результат с CRM и позволяет безопасно восстановить доставку без слепых повторов.
 
+**Публичный демо-стенд:** <https://leadguard.kotelnikova-ek.ru/app> — вход `owner` / `LeadGuard-demo-2026!` (синтетические данные). TLS-протокол и ограничения — в `docs/evidence/public-tls.md`.
+
 ## Что реализовано
 
 | Блок | Возможности |
@@ -155,10 +157,10 @@ docs/                   требования, архитектура, ADR, runbo
 ## Границы и честный статус
 
 - **amoCRM подключена и проверена**: внешняя интеграция с долгоживущим токеном; синтетическая сделка `16828203` доставлена в воронку `LeadGuard` и сверена (`accepted:verified`, HTTP 200). Покрыты только используемые ресурсы API (account/leads/notes); полный API amoCRM и вебхуки не заявляются. Для локальной демонстрации без внешней CRM остаётся эмулятор.
-- **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами. SSH доступен только из доверенного CIDR, API/PostgreSQL/metrics — на loopback; публично открыты только 80/443 для демо-домена (осознанное отклонение от N01). Managed PostgreSQL не создавался. Фактические расходы и бюджет — в `docs/costs.md`.
+- **Yandex Cloud развёрнут 2026-12-01**: одна VM (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами. SSH доступен только из доверенного CIDR, API/PostgreSQL/metrics — на loopback; публично открыты только 80/443 для демо-домена (осознанное отклонение от N01). Публичный веб работает по HTTPS (`APP_ENV=production`, Secure-cookie), сертификат Let's Encrypt — до 2027-03-01. Managed PostgreSQL не создавался. Фактические расходы и бюджет — в `docs/costs.md`.
 - **Backup и мониторинг**: ежедневный `pg_dump` по таймеру (03:30 UTC, 14 дней, артефакт проверен восстановлением) плюс off-site копия в приватный bucket Object Storage (30 дней, ключи из Lockbox, восстановление из копии проверено — `OFFSITE_RESTORE_VERIFIED`). Prometheus/node/blackbox на loopback. Alertmanager нет; `leadguard-alerts` отправляет firing/recovery в Telegram, но полный отказ VM снаружи не наблюдается.
 - **Load test и restore drill** выполнены локально и на облачной VM (load p95 180.8 мс; restore counts/SHA-256 совпали, RTO 1 с на 532 KB). Отказ API/БД проверен: readiness 503, алерты `firing` и recovery. Managed PostgreSQL, RPO near-zero и RTO продового объёма не подтверждены.
-- **Публичный TLS** подготовлен: SG-правила 80/443, bootstrap- и финальный конфиги Nginx, `scripts/public_smoke.sh`, Certbot и `certbot.timer`. Включение ждёт A-записи `leadguard.kotelnikova-ek.ru`; до неё Nginx слушает loopback, `APP_ENV=education`. AutoSSH остаётся шаблоном.
+- **Публичный TLS включён и проверен 2026-12-01**: A-запись `leadguard.kotelnikova-ek.ru`, сертификат Let's Encrypt, TLS 1.2/1.3, HSTS, redirect 80→443, `/metrics` публично отдаёт 404. `scripts/public_smoke.sh` — `PUBLIC SMOKE TEST PASSED`; протокол — `docs/evidence/public-tls.md`. AutoSSH остаётся не применённым шаблоном и для публичного веба не нужен.
 - Одна ВМ — осознанное ограничение учебного контура; HA/SLA не заявляются.
 - AI-адаптер по умолчанию детерминированный; облачная модель может только пересказывать уже проверенные результаты инструментов.
 - Юридическое соответствие 152-ФЗ не заявляется: используются только синтетические данные, для коммерческого контура нужна отдельная правовая оценка.

@@ -12,7 +12,7 @@
 | Reconcile | `python -m app.cli worker reconcile` | сверка неопределённых/принятых заявок | `systemctl stop leadguard-reconcile` |
 | Checks | `python -m app.cli worker checks` | freshness, независимые проверки, уведомления | `systemctl stop leadguard-checks` |
 | CRM-эмулятор | только dev/education | имитация CRM и аварий | не запускать в production |
-| Nginx | `nginx` | loopback reverse proxy, headers | `systemctl reload nginx` |
+| Nginx | `nginx` | публичный 80/443 (TLS, redirect), reverse proxy на loopback API | `systemctl reload nginx` |
 
 `python -m app.cli worker all` запускает четыре цикла в одном процессе — удобно для демо, но не для production (падение одного процесса затрагивает все).
 

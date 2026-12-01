@@ -99,7 +99,7 @@
 | ID | Задача | Статус | Комментарий |
 |---|---|---|---|
 | LG-I-01 | Гипотезы спроса, пилот, метрики успеха | TODO | Вне обязательного объёма; план в презентации |
-| LG-I-02 | production hardening, публичный контур | TODO | Нужны TLS/WAF/legal/HA |
+| LG-I-02 | production hardening, публичный контур | PARTIAL | TLS/публичный контур DONE 2026-12-01 (`docs/evidence/public-tls.md`); остаются WAF/legal/HA |
 | LG-I-03 | plans/subscriptions/usage | TODO | Не реализовано; не выдаётся за готовое |
 | LG-I-04 | реальная amoCRM и дополнительные CRM | DONE (amoCRM), TODO (others) | amoCRM проверена на реальном аккаунте; другие CRM не подключались |
 
@@ -117,4 +117,4 @@
 | H | 4 | 0 | 0 |
 | I | 1 | 0 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `9e80688` — 174 passed, ранее на `939603e` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup. Cloud Function, DataLens/Monium, managed PostgreSQL/S3-бэкенд документов, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH остаются `BLOCKED`/`NOT RUN`. Публичный TLS подготовлен и ждёт A-записи домена — это осознанное отклонение от N01, а не выполненный пункт.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — 189 passed локально и на VM, на `9e80688` — 174 passed, ранее на `939603e` — 150. Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup. Cloud Function, DataLens/Monium, managed PostgreSQL/S3-бэкенд документов, WAL/PITR, внешний наблюдатель за полным отказом VM и AutoSSH остаются `BLOCKED`/`NOT RUN`. Публичный TLS/домен и production-режим включены 2026-12-01 (`docs/evidence/public-tls.md`); это осознанное отклонение от N01, зафиксированное в `docs/acceptance.md`.

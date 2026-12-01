@@ -155,7 +155,7 @@
 - Terraform apply выполнен 2026-12-01: VPC `enpu48rcgkfaqqheh94h`, подсети `e9b7c2h1rlhbt3s8k8tm` и `e9bo9g4adh7h153etta7`, SG `enp7vuheoq7c254c6bfl`, VM `fhm2662lthborus1eida`.
 - VM: Ubuntu 24.04 LTS, 2 vCPU / 4 GB / 20 GB network-HDD, публичный IP `84.201.175.109`.
 - Первый apply упал на квоте SSD (10 GiB/зона). Решение: HDD 20 GB, переменные `vm_disk_type`/`vm_disk_gb`; квота не запрашивалась.
-- Локально на VM: PostgreSQL 16.15 (127.0.0.1:5432), Nginx 1.24 (127.0.0.1:80), приложение 127.0.0.1:8000.
+- Локально на VM: PostgreSQL 16.15 (127.0.0.1:5432), приложение 127.0.0.1:8000, Nginx 1.24 — сначала 127.0.0.1:80, с 2026-12-01 публичные 0.0.0.0:80/443 (TLS).
 - systemd-юниты `leadguard-api/-publisher/-delivery/-reconcile/-checks` — все `active`.
 - Миграции и seed выполнены; 1000 синтетических заявок.
 - `scripts/smoke_test.py`: health/live, health/ready, login, api/leads, web/app, metrics — 200, `SMOKE TEST PASSED`.
@@ -165,10 +165,18 @@
 - Prometheus/node_exporter/blackbox_exporter на loopback; все target `up`. Telegram-нотификатор `leadguard-alerts` доставляет firing/recovery; Alertmanager нет, полный отказ VM снаружи не наблюдается.
 - Аварийные учения: API stop → `LeadGuardApiDown` firing и recovery; PostgreSQL stop → readiness 503 и `LeadGuardDatabaseMetricFailed` firing; оба восстановились.
 - Доставка релизов: bare-репозиторий `/srv/leadguard.git`, рабочая копия `/opt/leadguard`, релиз `939603e` через `scripts/deploy.sh`.
-- Доступ только через SSH-туннель на loopback; публичные 80/443/5432/8000 закрыты security group.
+- Доступ: SSH — только из доверенного CIDR; публичные 80/443 — только веб-слой. API 8000, PostgreSQL 5432, Prometheus 9090 и exporters SG наружу не открывает.
 - Фактические расходы: 12,23 ₽ за текущий период (скидка −12,23 ₽, к оплате 0 ₽), грант 3 990 ₽ из 4 000 ₽ (до 20.01.2027); в детализации есть 1,16 ₽ SpeechKit вне LeadGuard.
 
-**Ограничения:** `APP_ENV=education`, потому что публичный TLS-контур не разворачивался; managed PostgreSQL/Object Storage/Cloud Function/Lockbox/DataLens/Monium не созданы; off-site backup, WAL/PITR и RPO продового объёма не настроены; AutoSSH/TLS — только шаблоны без применения; Alertmanager отсутствует, Telegram-канал работает только пока живы VM и сеть.
+### Публичный TLS (2026-12-01)
+
+- A-запись `leadguard.kotelnikova-ek.ru → 84.201.175.109` добавлена в Beget.
+- Certbot 2.9.0 выпустил сертификат Let's Encrypt (HTTP-01, webroot), срок — до 2027-03-01, продление `certbot.timer`.
+- Nginx переключён на публичные 80/443: HTTP → HTTPS, TLS 1.2/1.3, HSTS, security headers, `/metrics` → 404.
+- `APP_ENV=production`, `APP_COOKIE_SECURE=true`, `APP_BASE_URL=https://leadguard.kotelnikova-ek.ru`; API/PostgreSQL остаются на loopback.
+- `scripts/public_smoke.sh` — `PUBLIC SMOKE TEST PASSED`; вход демо-пользователем и `/app` проверены по HTTPS. Протокол — `docs/evidence/public-tls.md`.
+
+**Ограничения:** managed PostgreSQL, Cloud Function и DataLens/Monium не созданы; WAL/PITR и RPO продового объёма не настроены; AutoSSH — шаблон без применения; Alertmanager отсутствует, Telegram-канал работает только пока живы VM и сеть.
 
 ## Этап 11 — безопасность, восстановление, IaC
 
@@ -188,7 +196,7 @@
 
 ## Этап 12 — тестирование и приёмка
 
-**Статус:** DONE для локального и облачного контура; managed RPO/RTO, AutoSSH и публичный TLS — BLOCKED.
+**Статус:** DONE для локального и облачного контура; публичный TLS — DONE (2026-12-01); managed RPO/RTO и AutoSSH — BLOCKED.
 
 Фактический прогон на облачной VM, ревизия `9e80688`:
 
@@ -215,7 +223,7 @@ failure drill (API/DB stop)       → readiness 503, алерты firing и reco
 deploy.sh master                  → release 939603e deployed and smoke-tested
 ```
 
-Непроверенное честно помечено: managed-backup/WAL и RPO near-zero — NOT RUN/BLOCKED; AutoSSH, публичный TLS и production-режим — BLOCKED (только шаблоны); Telegram-канал доставляет алерты, но полный отказ VM снаружи не наблюдается. Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
+Непроверенное честно помечено: managed-backup/WAL и RPO near-zero — NOT RUN/BLOCKED; AutoSSH — шаблон без применения; публичный TLS и production-режим — DONE 2026-12-01 (`docs/evidence/public-tls.md`); Telegram-канал доставляет алерты, но полный отказ VM снаружи не наблюдается. Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
 
 ## Этап 13 — документация и защита
 
@@ -232,11 +240,11 @@ deploy.sh master                  → release 939603e deployed and smoke-tested
 **Статус:** NOT_APPLICABLE для обязательной сдачи; гипотезы зафиксированы.
 
 - План интервью, пилота, метрик успеха и монетизации описан в презентации как гипотеза, а не подтверждённая продажа.
-- Публичный контур, тарифы и платежи не реализованы; amoCRM реализована и проверена, это осознанная граница MVP.
+- Публичный контур (домен, TLS, production-режим) реализован и проверен; тарифы, платежи и WAF/legal/HA не реализованы; amoCRM реализована и проверена, это осознанная граница MVP.
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Осталось: managed PostgreSQL/WAL, AutoSSH, публичный TLS (ждёт A-записи домена) и внешний наблюдатель за полным отказом VM. Production-режим (`APP_ENV=production`) включается после TLS.
+1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Осталось: managed PostgreSQL/WAL, AutoSSH и внешний наблюдатель за полным отказом VM. Публичный TLS и production-режим (`APP_ENV=production`) включены 2026-12-01.
 2. **amoCRM** — подключена внешней интеграцией и проверена: токен, `check_connection`, доставка и сверка сделки `16828203`. Дубликат интеграции удалён, тестовая сделка оставлена как доказательство; вебхуки и полный API не покрыты.
 3. **N02** — PASS локально и на VM (p95 157.3 / 180.8 мс, 200/200 ok).
 4. **N03/F10** — PASS: restore drill, автоматический backup и восстановление из off-site копии проверены (`OFFSITE_RESTORE_VERIFIED`); отказ API/БД обнаружен ≤3 мин, readiness 503 через ~100 мс, RTO 1 с на 532 KB. Managed RPO near-zero не подтверждён (managed не оплачивается); AutoSSH — шаблон без применения.

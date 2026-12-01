@@ -7,7 +7,7 @@
 
 ```mermaid
 flowchart LR
-  U[Пользователи: владелец, поддержка, техник, аналитик, ИБ] -->|HTTPS/SSH-туннель| LG[LeadGuard SaaS]
+  U[Пользователи: владелец, поддержка, техник, аналитик, ИБ] -->|HTTPS| LG[LeadGuard SaaS]
   S[Источники заявок: веб-формы, backend сайтов] -->|подписанные события| LG
   LG -->|создание и поиск сделок| CRM[CRM: эмулятор / amoCRM]
   OPS[DevOps / преподаватель] -->|SSH, мониторинг, Terraform| YC[Yandex Cloud]
@@ -25,7 +25,7 @@ flowchart TB
     SRC[Source generator / сайт клиента]
   end
   subgraph "Ubuntu 24.04 VM (Yandex Cloud, развёрнута)"
-    NG[Nginx :80 loopback]
+    NG[Nginx :80/:443 TLS; app loopback]
     API[FastAPI API :8000]
     PUB[Outbox publisher]
     WRK[Delivery worker]
@@ -196,16 +196,17 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
+  NET[Интернет] -->|TCP 443 HTTPS demo| NG[Nginx :443 TLS]
+  NET -->|TCP 80 → 301| NG
   PC[Доверенный ПК] -->|TCP 22 только allowlist| VM[app-a 10.42.10.19]
   PC -.->|SSH -L 18080→127.0.0.1:80| VM
-  VM -->|127.0.0.1:80| NG[Nginx]
   NG -->|127.0.0.1:8000| API[API]
-  VM -->|127.0.0.1:5432| DB[(PostgreSQL 16 на VM)]
+  API -->|127.0.0.1:5432| DB[(PostgreSQL 16 на VM)]
   VM -->|443| YC[внешние API, если включены]
-  NET[Интернет] x--x|запрещено| VM
+  NET x--x|запрещено: 5432/8000/9090| DB
 ```
 
-Правила, CIDR и порты — в `docs/security.md`, `docs/deployment.md` и `infrastructure/terraform`. Managed PostgreSQL не создавался: база работает локально на VM, порт 6432 зарезервирован для будущего managed-контура.
+Правила, CIDR и порты — в `docs/security.md`, `docs/deployment.md` и `infrastructure/terraform`. Managed PostgreSQL не создавался: база работает локально на VM, порт 6432 зарезервирован для будущего managed-контура. Публичный веб — единственный публичный сервис; API, PostgreSQL и Prometheus слушают loopback.
 
 ## 8. Хранение и консистентность
 
@@ -219,11 +220,12 @@ flowchart LR
 
 ## 9. Развёртывание
 
-Локально: Python venv, PostgreSQL (Docker для разработки), uvicorn, эмуляторы. Docker не используется для учебного развёртывания в облаке (ограничение плана). Фактически в облаке: Ubuntu 24.04 VM, venv, локальный PostgreSQL 16, Nginx на loopback, шесть systemd-сервисов, Terraform. Managed PostgreSQL, Object Storage, Functions/Monion/Lockbox не создавались. См. `infrastructure/` и `docs/deployment.md`.
+Локально: Python venv, PostgreSQL (Docker для разработки), uvicorn, эмуляторы. Docker не используется для учебного развёртывания в облаке (ограничение плана). Фактически в облаке: Ubuntu 24.04 VM, venv, локальный PostgreSQL 16, Nginx на публичных 80/443 с Let's Encrypt (TLS 1.2/1.3), шесть systemd-сервисов, Terraform. API, PostgreSQL и Prometheus остаются на loopback. Managed PostgreSQL, Functions и Monium не создавались; Object Storage и Lockbox используются для off-site backup. См. `infrastructure/`, `docs/deployment.md` и `docs/evidence/public-tls.md`.
 
 ## 10. Ограничения
 
 - Одна ВМ не обеспечивает промышленную HA; backup не предотвращает простой.
 - Реальная amoCRM проверена на одном аккаунте (account/leads/notes); вебхуки, высокие нагрузки и полный API не покрыты, другие CRM не подключались.
 - DataLens/Message Queue/Monium/AI Studio подключаются по актуальной документации; при отсутствии подтверждения — BLOCKED, локальные адаптеры остаются рабочими.
-- Учебный интерфейс не публикуется в интернет; реальные персональные данные не используются.
+- Демо-интерфейс опубликован по HTTPS как осознанное отклонение от N01; используются только синтетические данные, реальные персональные данные не обрабатываются.
+- Публичный TLS защищает только веб-слой; TLS БД не настроен, потому что PostgreSQL не покидает хост.

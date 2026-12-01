@@ -33,7 +33,7 @@
 | Мониторинг | локально на VM | Prometheus/node/blackbox на loopback; без отдельных платных ресурсов |
 | Backup | локальный диск VM + Object Storage | `/var/backups/leadguard` 14 дней; off-site bucket 30 дней |
 
-Managed PostgreSQL, Cloud Function, Monium и DataLens **не создавались**. Публичный веб: security group открывает 80/443 для демонстрационного домена; Nginx слушает loopback до выпуска сертификата, PostgreSQL/API/metrics остаются на loopback.
+Managed PostgreSQL, Cloud Function, Monium и DataLens **не создавались**. Публичный веб: security group открывает 80/443 для демонстрационного домена; Nginx слушает 80/443 с TLS, PostgreSQL/API/metrics остаются на loopback.
 
 ### Почему HDD 20 GB, а не SSD 30 GB
 

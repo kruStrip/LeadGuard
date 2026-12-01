@@ -116,11 +116,11 @@
 - Terraform: VPC, 2 подсети, security group, VM, опциональные managed PostgreSQL и private bucket.
 - SSH только из доверенных CIDR; 6432 только из app-подсети.
 - systemd: API, publisher, delivery, reconcile, checks.
-- Nginx на loopback, CSP/security headers.
+- Nginx: публичные 80/443 с TLS, CSP/security headers; API на loopback.
 - Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
 - Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx на loopback, Prometheus и шестью systemd-сервисами. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 189 passed локально и 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup в Object Storage, Lockbox для ключей backup и подготовленный публичный TLS (ждёт A-записи домена). Не развёрнуты: managed PostgreSQL, Cloud Function, DataLens/Monium; AutoSSH не заявляется, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет; публичный веб — осознанное отклонение от N01.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; Nginx публикует веб по HTTPS, API/БД/metrics остаются на loopback. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 189 passed локально и 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup в Object Storage, Lockbox для ключей backup и публичный TLS: `https://leadguard.kotelnikova-ek.ru`, сертификат Let's Encrypt до 2027-03-01, smoke PASS (`docs/evidence/public-tls.md`). Не развёрнуты: managed PostgreSQL, Cloud Function, DataLens/Monium; AutoSSH не заявляется, Telegram-алерты работают, но внешнего наблюдателя за полным отказом VM нет; публичный веб — осознанное отклонение от N01.
 
 ---
 
@@ -168,7 +168,7 @@
 
 - RPO/RTO managed PostgreSQL и WAL/PITR — BLOCKED (managed не оплачивается);
 - off-site backup — сделано (Object Storage + проверенное восстановление);
-- публичный TLS — подготовлен, ждёт A-записи домена; AutoSSH и production-режим — BLOCKED;
+- публичный TLS и production-режим — DONE 2026-12-01; AutoSSH — не применялся;
 - внешний наблюдатель за полным отказом VM — BLOCKED (Telegram-канал живёт на той же VM);
 - полный API amoCRM, вебхуки и высокие нагрузки — NOT TESTED;
 - DataLens/Monium — BLOCKED; Lockbox подключён для ключей backup.

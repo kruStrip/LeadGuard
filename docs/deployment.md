@@ -12,7 +12,7 @@ Yandex Cloud VPC 10.42.0.0/16
   ├── app-подсеть 10.42.10.0/24
   │     └── VM leadguard-app-a (fhm2662lthborus1eida)
   │           Ubuntu 24.04 LTS, 2 vCPU / 4 GB / 20 GB HDD
-  │           ├── Nginx 127.0.0.1:80
+  │           ├── Nginx 0.0.0.0:80/443 (TLS, ACME + redirect)
   │           ├── leadguard-api 127.0.0.1:8000
   │           ├── publisher / delivery / reconcile / checks
   │           ├── локальный PostgreSQL 16.15 127.0.0.1:5432
@@ -117,7 +117,7 @@ sudo chmod 0640 /etc/leadguard/leadguard.env
 sudo editor /etc/leadguard/leadguard.env
 ```
 
-Фактический режим — `APP_ENV=education`, потому что доступ идёт по HTTP через SSH-туннель на loopback. `APP_ENV=production` требует `APP_COOKIE_SECURE=true`, а Secure-cookie не работает по `http://127.0.0.1`; публичный TLS-контур не разворачивался и не заявляется.
+Фактический режим — `APP_ENV=production`: с 2026-12-01 публичный веб работает по HTTPS на `leadguard.kotelnikova-ek.ru`, `APP_COOKIE_SECURE=true`. API, PostgreSQL и metrics остаются на loopback. Порядок включения и доказательства — §8.1 и `docs/evidence/public-tls.md`; при необходимости вернуться к закрытому контуру достаточно вернуть `APP_ENV=education` и loopback-конфиг Nginx.
 
 Обязательные условия текущего контура:
 
@@ -249,15 +249,17 @@ sudo systemctl restart nginx
 Важно: после замены конфигурации нужен **restart**, а не только reload, если старый master уже слушал `0.0.0.0:80`. Проверять фактический bind:
 
 ```bash
-sudo ss -lntp | grep -E ':(80|8000|5432)\b'
-# 127.0.0.1:80, 127.0.0.1:8000, 127.0.0.1:5432
+sudo ss -lntp | grep -E ':(80|443|8000|5432)\b'
+# 0.0.0.0:80/443 — nginx (TLS), 127.0.0.1:8000 — API, 127.0.0.1:5432 — PostgreSQL
 ```
 
-Nginx закрывает `/metrics` для внешних адресов и добавляет security headers/CSP. Публичный TLS подготовлен, но включается отдельным шагом ниже — до него `leadguard.conf` слушает только `127.0.0.1:80`.
+Nginx закрывает `/metrics` для внешних адресов (`404`) и добавляет security headers/CSP. Публичный TLS включён 2026-12-01: `leadguard.conf` слушает 80/443, HTTP редиректит на HTTPS, сертификат Let's Encrypt продлевается `certbot.timer`.
 
 ### 8.1. Публичный TLS для демо-домена
 
 Публичный веб — осознанное отклонение от буквального N01 (см. `docs/acceptance.md`). API, PostgreSQL и metrics остаются на loopback.
+
+**Статус: выполнено 2026-12-01.** A-запись добавлена, сертификат выпущен (Let's Encrypt, до 2027-03-01), `scripts/public_smoke.sh` — PASS, приложение переведено в `APP_ENV=production`. Протокол — `docs/evidence/public-tls.md`. Ниже — воспроизводимый порядок для повторного развёртывания.
 
 Предпосылки:
 
@@ -290,9 +292,9 @@ sudo systemctl restart 'leadguard-*'
 SMOKE_PASSWORD='<demo-password>' scripts/public_smoke.sh
 ```
 
-`scripts/public_smoke.sh` проверяет редирект 80→443, TLS-цепочку, HSTS, `/health/live`, `/health/ready`, доступность `/metrics` только через токен и срок сертификата. Продление — `certbot.timer` (systemd), `certbot renew --dry-run` для проверки.
+`scripts/public_smoke.sh` проверяет `https://<домен>/health/live` (200), редирект 80→443, HSTS и security headers, недоступность `/metrics` (404), CN и цепочку сертификата, разрешённые TLS 1.2/1.3 и отказ TLS 1.1. Продление — `certbot.timer` (systemd), проверка — `certbot renew --dry-run`.
 
-Если домен ещё не резолвится, шаги 1–3 не выполняются: сертификат не выпустить. Nginx в этом состоянии остаётся на loopback, публичный вход в веб отсутствует.
+Если домен ещё не резолвится, шаги 1–3 не выполняются: сертификат не выпустить. В этом состоянии Nginx остаётся на loopback, публичный вход в веб отсутствует.
 
 ## 9. Проверка после развёртывания
 
@@ -376,7 +378,7 @@ release 939603e deployed and smoke-tested
 
 ### AutoSSH и TLS
 
-`infrastructure/client/leadguard-tunnel.service.example` — клиентский systemd/autossh-юнит для удержания туннеля (сайт `18080`, Prometheus `19090`); он **не применялся**. Серверный TLS больше не шаблон: `infrastructure/nginx/leadguard-bootstrap.conf` и `infrastructure/nginx/leadguard.conf` — рабочие конфиги для выпуска сертификата и финального режима, порядок — в §8.1. Пока A-запись не добавлена, контур остаётся `APP_ENV=education` с доступом по SSH-туннелю.
+`infrastructure/client/leadguard-tunnel.service.example` — клиентский systemd/autossh-юнит для удержания туннеля (сайт `18080`, Prometheus `19090`); он **не применялся** и для публичного веба больше не нужен. Серверный TLS применён: `infrastructure/nginx/leadguard-bootstrap.conf` использовался для ACME, `infrastructure/nginx/leadguard.conf` — финальный режим; порядок — в §8.1. Контур работает в `APP_ENV=production`, SSH-туннель остаётся резервным способом доступа к loopback-сервисам.
 
 ## 11. Rollback
 
@@ -389,11 +391,11 @@ release 939603e deployed and smoke-tested
 ## 12. Ограничения
 
 - Одна VM — единая точка отказа; HA и SLA не заявляются.
-- Локальный PostgreSQL не имеет управляемых backup/HA; ежедневный backup автоматизирован, но лежит на той же VM. Off-site копия, WAL/PITR и управляемый отказ БД не настроены; RPO/RTO продового объёма не подтверждены.
-- Managed PostgreSQL и Object Storage выключены; их включение — платное действие и меняет контур.
-- `APP_ENV=education` из-за loopback-HTTP; production-режим с Secure-cookie и публичным TLS не развёрнут.
+- Локальный PostgreSQL не имеет управляемых backup/HA; ежедневный backup автоматизирован. Off-site копия в Object Storage настроена и проверена восстановлением, но WAL/PITR нет и RPO ≈ 24 ч; управляемый отказ БД не проверялся.
+- Managed PostgreSQL не создавался; его включение — платное действие и меняет контур. Object Storage используется только для off-site backup.
+- `APP_ENV=production` с Secure-cookie и публичным TLS включён 2026-12-01; сертификат Let's Encrypt действует до 2027-03-01 и продлевается автоматически. Публичный веб — осознанное отклонение от N01.
 - Реальная amoCRM подключена как внешняя интеграция (долгоживущий токен, scope «Доступ к данным аккаунта»). Токен хранится только в `/etc/leadguard/leadguard.env` (`0640 root:leadguard`). Проверена доставка синтетической заявки в воронку `11555110` (сделка `16828203`, `accepted:verified`); см. `docs/evidence/acceptance-run.md` §10.
 - В amo-market остаётся одна запись `LeadGuard` — рабочая интеграция ID `77f42f2c-8ae0-4f30-ab31-0bbef3714af7`. Дубликат `19692b11-4435-45ad-8241-01d80a1080dd` удалён вручную через «Редактировать → Удалить интеграцию»; после удаления `check_connection` рабочей интеграции снова вернул HTTP 200. Эмулятор в текущем контуре выключен; интеграции seed-компаний остаются `emulator` и штатно пропускаются сверкой.
-- Cloud Function, DataLens, Monium, Lockbox не развёрнуты.
+- Cloud Function, DataLens и Monium не развёрнуты; Lockbox используется только для ключей off-site backup.
 - Prometheus и exporters слушают только loopback; Alertmanager отсутствует, но Telegram-нотификатор доставляет firing/recovery, пока живы VM и сеть. Полный отказ VM снаружи не наблюдается.
 - Бюджетный алерт не останавливает ресурсы; контроль ручной.

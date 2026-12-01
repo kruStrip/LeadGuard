@@ -1,7 +1,7 @@
 # LeadGuard — приёмка и протокол результатов
 
 **Правило:** статус PASS ставится только после фактического выполнения. Неподтверждённое — PENDING/BLOCKED/NOT RUN. Артефакты — в `docs/evidence/` и CI-логах, без секретов.
-**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM на текущей ревизии `25cd41f` — **189 passed** за 103.13 с (на `9e80688` было 174, на `939603e` — 150), локально — **189 passed** за 75.41 с. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`); Telegram-алерты проверены фактической доставкой. Off-site backup в Object Storage настроен и проверен восстановлением (`OFFSITE_RESTORE_VERIFIED`). Публичный TLS подготовлен (конфиги, SG, сертификат-бот), но не выпущен: A-запись домена ещё не добавлена. Production-режим приложения не заявляется.
+**Дата фактического локального прогона:** 2026-12-01. **Окружение:** Python 3.14, PostgreSQL 17.12 (Docker), локальный стенд; на VM — Python 3.12.3, PostgreSQL 16.15. **Облако:** развёрнуто 2026-12-01 — одна VM `leadguard-app-a` с локальным PostgreSQL, Nginx, Prometheus и шестью systemd-сервисами; smoke/load/restore drill и аварийные учения PASS; pytest на VM на текущей ревизии `25cd41f` — **189 passed** за 103.13 с (на `9e80688` было 174, на `939603e` — 150), локально — **189 passed** за 75.41 с. Реальная amoCRM подключена и проверена (сделка `16828203`, `accepted:verified`); Telegram-алерты проверены фактической доставкой. Off-site backup в Object Storage настроен и проверен восстановлением (`OFFSITE_RESTORE_VERIFIED`). Публичный TLS выпущен и проверен 2026-12-01: `https://leadguard.kotelnikova-ek.ru` отвечает 200, сертификат Let's Encrypt действителен до 2027-03-01, `scripts/public_smoke.sh` — PASS, приложение работает в `APP_ENV=production` с Secure-cookie (`docs/evidence/public-tls.md`).
 
 ## 1. Матрица F01–F10, N01–N05, P2
 
@@ -17,7 +17,7 @@
 | F08 | Автономные проверки и инциденты | `pytest tests/integration/test_checks.py`; функция | 10 PASS; fingerprint/дедупликация; Cloud Function **не развёрнута** | PASS (локально), BLOCKED (облако) |
 | F09 | BI + 5 агентов | `pytest tests/unit/test_agents.py`; analytics API | 10 PASS; 5 ролей, read-only tools; DataLens **не подключён** | PASS (локально, deterministic), BLOCKED (DataLens) |
 | F10 | SSH/AutoSSH, восстановление | `docs/runbooks/restore.md`, `scripts/backup_check.sh`, `leadguard-backup.timer` | SSH к VM работает; restore drill на VM PASS (counts + SHA-256, RTO 1 с); артефакт ежедневного backup восстановлен и сверен (`BACKUP_ARTIFACT_VERIFIED`); AutoSSH — только не применённый шаблон | PASS (restore + auto backup), BLOCKED (AutoSSH) |
-| N01 | Закрытый контур, TLS | Конфигурация Nginx/SG + `scripts/public_smoke.sh` | API/PostgreSQL/metrics слушают только loopback; 5432/8000/9090/9100/9115 SG не открывает. Публичные 80/443 открыты **намеренно** для демо-домена `leadguard.kotelnikova-ek.ru`; Nginx пока на `127.0.0.1:80`, TLS-конфиг и Certbot готовы, но A-запись ещё не добавлена — сертификат не выпущен | PARTIAL (отклонение от «публичных 80/443 нет» задокументировано) |
+| N01 | Закрытый контур, TLS | Конфигурация Nginx/SG + `scripts/public_smoke.sh` | API/PostgreSQL/metrics слушают только loopback; 5432/8000/9090/9100/9115 SG не открывает. Публичные 80/443 открыты **намеренно** для демо-домена `leadguard.kotelnikova-ek.ru`; TLS 1.2/1.3, HSTS, redirect 80→443, `/metrics` → 404, сертификат Let's Encrypt до 2027-03-01, `scripts/public_smoke.sh` — PASS (`docs/evidence/public-tls.md`) | PASS (документированное отклонение от «публичных 80/443 нет») |
 | N02 | p95 поиска ≤2 с, 10 пользователей | `scripts/load_test.py` | Локально: p95 **157.3 мс**; на облачной VM: 200/200 ok, p95 **180.8 мс**, throughput 85.88 rps | PASS (локально и облако) |
 | N03 | Обнаружение сбоя БД ≤10 мин; RPO/RTO | freshness + restore-протокол + аварийные учения | Restore drill на VM PASS; автоматический backup проверен восстановлением. DB stop: `/health/ready` 503 через ~100 мс, алерт `LeadGuardDatabaseMetricFailed` — `firing` за ~95 с; API stop: `LeadGuardApiDown` — `firing` за ~3 мин; оба алерта восстановились после старта | PASS (drill ≤10 мин, RTO 1 с на 532 KB) |
 | N04 | Синтетика, минимальные права, маскирование | security-тесты, ревизия | Синтетические данные, RBAC/маскирование, негативные тесты PASS | PASS (локально) |
@@ -76,18 +76,17 @@ GitHub Actions Deploy (run 46718263340, d2e4f7e)      → success, release deplo
 GitHub Actions Deploy tag v0.1.0 (run 46718651298)     → success, release 09484b3 deployed and smoke-tested
 ```
 
-На облачной VM шесть systemd-юнитов `active`; PostgreSQL, Nginx, API и Prometheus слушают только loopback. Telegram-нотификатор отправил baseline и тестовое сообщение; состояние — в `/var/lib/leadguard/telegram-alerts.json`. Аварийные учения: API остановлен 14:35:15–14:38:10Z (`LeadGuardApiDown` firing, восстановление 14:38:12Z); PostgreSQL остановлен 14:39:05–14:40:40Z (`/health/ready` 503, `LeadGuardDatabaseMetricFailed` firing, восстановление 14:40:42Z). Остался `firing` только честный seeded-алерт `LeadGuardOpenSev1Incident`.
+На облачной VM шесть systemd-юнитов `active`; Nginx слушает публичные 80/443 (TLS), PostgreSQL, API и Prometheus — только loopback. Telegram-нотификатор отправил baseline и тестовое сообщение; состояние — в `/var/lib/leadguard/telegram-alerts.json`. Аварийные учения: API остановлен 14:35:15–14:38:10Z (`LeadGuardApiDown` firing, восстановление 14:38:12Z); PostgreSQL остановлен 14:39:05–14:40:40Z (`/health/ready` 503, `LeadGuardDatabaseMetricFailed` firing, восстановление 14:40:42Z). Остался `firing` только честный seeded-алерт `LeadGuardOpenSev1Incident`.
 
 ## 4. Что именно не подтверждено
 
 | Пункт | Почему | Как закрыть |
 |---|---|---|
-| Облачный контур | Развёрнут 2026-12-01 (VM + локальный PostgreSQL), но публичный TLS, AutoSSH и production-режим не настроены | Согласовать домен/TLS, включить `APP_COOKIE_SECURE=true`, настроить AutoSSH |
 | Cloud Function | Не развёрнута | Создать функцию/триггер, проверить `database_external` при остановленной VM |
 | Managed PostgreSQL RPO/RTO | Кластер не создавался; база локальная, управляемых backup нет | Согласовать managed PostgreSQL, выполнить restore drill, измерить |
 | Отказ БД (N03) | Учения на VM выполнены: readiness 503, алерт firing ≤95 с. Управляемый отказ managed-кластера не проверялся | Отдельный drill на managed PostgreSQL после его создания |
 | AutoSSH | Туннель поднимается вручную; `infrastructure/client/leadguard-tunnel.service.example` не применялся | Установить autossh/systemd на рабочей станции, проверить переподключение |
-| RPO продового объёма | Ежедневный `pg_dump` без WAL; RPO ≈ 24 ч, копия на той же VM | Настроить off-site/Object Storage и непрерывное архивирование |
+| RPO продового объёма | Ежедневный `pg_dump` без WAL; off-site копия в Object Storage проверена, но RPO ≈ 24 ч | Настроить непрерывное архивирование/WAL |
 | Внешние уведомления | Telegram-канал настроен и проверен (baseline, тестовое сообщение); Alertmanager нет. При полном отказе VM уведомление не уйдёт | Добавить внешний наблюдатель за VM для полного отказа |
 | DataLens/Monium | Нет доступа/ресурсов | Подключить после согласования; Lockbox уже подключён для ключей backup |
 | Antivirus | Не реализован | Внедрить сканер для коммерческого контура |
@@ -97,9 +96,9 @@ GitHub Actions Deploy tag v0.1.0 (run 46718651298)     → success, release 0948
 
 Исходный текст задания (PDF-паспорт, методички) в рабочей среде недоступен, поэтому `docs/requirements.md` — реконструкция по плану реализации, а не цитата преподавателя. Ниже — соответствие внутренней спецификации; перед сдачей его нужно сверить с фактическим текстом задания.
 
-| Пункт из списка «не сделано» | Требование | Обязательность | Комментарий |
+| Пункт | Требование | Обязательность | Фактический статус и комментарий |
 |---|---|---|---|
-| Публичный TLS/домен, `APP_ENV=production` | N01, §7 | Да (по запросу владельца) | Осознанное отклонение от буквального N01. Публично открыт только веб 80/443 для `leadguard.kotelnikova-ek.ru`; API, PostgreSQL и metrics остаются на loopback. Готово: SG-правила, финальный и bootstrap-конфиги Nginx, `scripts/public_smoke.sh`, Certbot 2.9.0 и `certbot.timer`. Блокер: A-запись в Beget добавляет владелец; без неё ACME-валидация невозможна. `APP_ENV=production` включается после успешного TLS-прогона. TLS БД при локальном PostgreSQL не настраивался: трафик БД не покидает хост. |
+| Публичный TLS/домен, `APP_ENV=production` | N01, §7 | Да (по запросу владельца) | **Сделано 2026-12-01.** Осознанное отклонение от буквального N01. Публично открыт только веб 80/443 для `leadguard.kotelnikova-ek.ru`; API, PostgreSQL и metrics остаются на loopback. A-запись в Beget добавлена, сертификат Let's Encrypt выпущен (до 2027-03-01), `scripts/public_smoke.sh` — PASS, `APP_ENV=production` и `APP_COOKIE_SECURE=true` включены. TLS БД при локальном PostgreSQL не настраивался: трафик БД не покидает хост. |
 | Внешний наблюдатель за полным отказом VM | F08, N03 | Серая зона | F08 прямо требует проверку БД из Cloud Function при остановленной ВМ; функция не развёрнута. По §7 в MVP входит «мониторинг», и он закрыт Prometheus + Telegram на той же VM. Если преподаватель проверяет F08 буквально — пункт обязателен и `BLOCKED`. |
 | Off-site backup | F10, N03 | Нет (как отдельный пункт) | **Сделано:** ежедневный `pg_dump` + загрузка в приватный bucket Object Storage, retention 30 дней, ключи из Lockbox; восстановление из облачной копии проверено (`OFFSITE_RESTORE_VERIFIED`). Но цель N03 RPO 1 ч не достигнута: дамп раз в сутки даёт RPO ≈ 24 ч. Ограничение зафиксировано в §4, а не выдано за PASS. |
 | Managed PostgreSQL | N03 | Нет | Контур построен на локальном PostgreSQL; managed-кластер не обязателен. |
@@ -110,7 +109,7 @@ GitHub Actions Deploy tag v0.1.0 (run 46718651298)     → success, release 0948
 | amoCRM: вебхуки, высокие нагрузки, другие CRM | P2 | Нет | P2 требует реальную amoCRM — она подключена и проверена (сделка `16828203`). Вебхуки, полный API, нагрузка и другие CRM в критерий не входят. |
 | AutoSSH | F10 | Серая зона | F10 в названии содержит AutoSSH, но критерий — «инструкции и артефакты туннеля»: шаблон и runbook есть, применение не выполнялось. Честно говорить «шаблон», а не «настроено». |
 
-**Вывод.** По границам MVP (§7) ни один из перечисленных пунктов не обязателен: P0 закрыт полностью, а из P1 сделаны документы, мониторинг, BI-представления, пять агентов, IaC и закрытый контур. По полной матрице F01–F10 обязательны Cloud Function (F08) и DataLens (F09) — оба `BLOCKED`; AutoSSH (F10) и RPO 1 ч (N03) — пограничные. Публичный TLS, off-site, managed PostgreSQL/S3, Lockbox, Monium, вебхуки и другие CRM не обязательны ни в одном чтении. Все ограничения уже перечислены в §4 и `docs/backlog.md`, поэтому сдача не требует выдавать их за выполненные.
+**Вывод.** По границам MVP (§7) ни один из перечисленных пунктов не обязателен: P0 закрыт полностью, а из P1 сделаны документы, мониторинг, BI-представления, пять агентов, IaC и закрытый контур. По полной матрице F01–F10 обязательны Cloud Function (F08) и DataLens (F09) — оба `BLOCKED`; AutoSSH (F10) и RPO 1 ч (N03) — пограничные. Публичный TLS/домен и production-режим выполнены 2026-12-01 (`docs/evidence/public-tls.md`); off-site, managed PostgreSQL/S3, Lockbox, Monium, вебхуки и другие CRM не обязательны ни в одном чтении. Все ограничения уже перечислены в §4 и `docs/backlog.md`, поэтому сдача не требует выдавать их за выполненные.
 
 ## 6. Протокол
 

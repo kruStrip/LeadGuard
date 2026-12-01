@@ -138,7 +138,7 @@ scripts/backup_check.sh
 | N03 обнаружение сбоя БД ≤10 мин | PASS (VM drill) | readiness 503, алерт firing ≤95 с |
 | RPO/RTO на managed PostgreSQL | BLOCKED | нет кластера/бэкапов; локальный RTO 1 с на 532 KB |
 | Off-site backup / WAL/PITR | PASS (off-site) / BLOCKED (WAL) | ежедневная копия в Object Storage, восстановление проверено; WAL/PITR не настроен |
-| Публичный TLS/AutoSSH | PARTIAL / BLOCKED | TLS-конфиги и Certbot готовы, ждут A-записи; AutoSSH — только шаблон |
+| Публичный TLS/AutoSSH | PASS / BLOCKED | TLS выпущен и проверен `scripts/public_smoke.sh` 2026-12-01 (`docs/evidence/public-tls.md`); AutoSSH — только шаблон |
 | Внешняя доставка алертов | PASS (Telegram) | `leadguard-alerts` опрашивает Prometheus API; baseline и тестовое сообщение доставлены. Полный отказ VM снаружи не наблюдается |
 | Реальная amoCRM | PASS (real account) | external integration; delivery `16828203` — `accepted:verified`; см. evidence §10 |
 | DataLens/Monium | BLOCKED | нет доступа/ресурсов; Lockbox подключён для ключей backup |
