@@ -126,7 +126,10 @@ sequenceDiagram
   participant C as CRM
   participant R as Reconciliation
   S->>A: POST /api/v1/ingest/{source_id} (HMAC)
-  A->>DB: BEGIN; INSERT lead; INSERT outbox; COMMIT
+  A->>DB: BEGIN
+  A->>DB: INSERT lead
+  A->>DB: INSERT outbox
+  A->>DB: COMMIT
   DB-->>A: commit
   A-->>S: 202 {lead_id, trace_id}
   P->>DB: claim outbox (FOR UPDATE SKIP LOCKED)
