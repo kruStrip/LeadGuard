@@ -64,6 +64,19 @@ $ curl -fsS http://127.0.0.1:8000/health/ready
 
 GitHub не получал SSH-доступа к ВМ: задание выполнил раннер внутри VM, исходящее соединение на 443. Security group по-прежнему пускает 22 только из доверенного CIDR.
 
+### 3.1. Автоматический деплой по тегу
+
+Тег `v0.1.0` (annotated) отправлен в GitHub; сработал триггер `push: tags: ["v*"]`:
+
+```text
+run 46718651298
+deploy ref: v0.1.0
+release 09484b3 deployed and smoke-tested
+SMOKE TEST PASSED (health/live, health/ready, login, api/leads, web/app, metrics = 200)
+```
+
+После прогона `/opt/leadguard` на VM находится на `09484b3`, все шесть сервисов `active`.
+
 ## 4. Исправления по ходу
 
 1. **Workflow не регистрировался.** Причина — контекст `inputs` в workflow, у которого есть триггер `push`; GitHub считал файл невалидным целиком. Убран `inputs`, ручной запуск использует выбранную ветку/тег (`github.ref_name`).

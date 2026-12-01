@@ -73,6 +73,7 @@ amoCRM check_connection (VM → meowk.amocrm.ru)        → verified, HTTP 200
 amoCRM synthetic delivery (VM)                        → DELIVERED, crm_id 16828203, accepted:verified
 GitHub Actions CI (run 46718216883, d2e4f7e)          → success: quality, terraform-format, docs
 GitHub Actions Deploy (run 46718263340, d2e4f7e)      → success, release deployed and smoke-tested
+GitHub Actions Deploy tag v0.1.0 (run 46718651298)     → success, release 09484b3 deployed and smoke-tested
 ```
 
 На облачной VM шесть systemd-юнитов `active`; PostgreSQL, Nginx, API и Prometheus слушают только loopback. Telegram-нотификатор отправил baseline и тестовое сообщение; состояние — в `/var/lib/leadguard/telegram-alerts.json`. Аварийные учения: API остановлен 14:35:15–14:38:10Z (`LeadGuardApiDown` firing, восстановление 14:38:12Z); PostgreSQL остановлен 14:39:05–14:40:40Z (`/health/ready` 503, `LeadGuardDatabaseMetricFailed` firing, восстановление 14:40:42Z). Остался `firing` только честный seeded-алерт `LeadGuardOpenSev1Incident`.

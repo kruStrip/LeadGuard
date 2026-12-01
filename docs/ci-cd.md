@@ -97,7 +97,7 @@ gh workflow run deploy.yml --ref master
 gh run watch
 ```
 
-Успех — зелёный job `Deploy` и строка `release <sha> deployed and smoke-tested` в логе. Дополнительно на VM:
+Успех — зелёный job `Deploy` и строка `release <sha> deployed and smoke-tested` в логе. Проверены оба пути: ручной запуск на `master` (run `46718263340`) и push тега `v0.1.0` (run `46718651298`). Дополнительно на VM:
 
 ```bash
 systemctl is-active leadguard-api leadguard-publisher leadguard-delivery leadguard-reconcile leadguard-checks
