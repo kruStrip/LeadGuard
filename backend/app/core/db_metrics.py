@@ -82,9 +82,7 @@ class DatabaseCollector:
             freshness.add_metric([check_type], age)
         yield freshness
 
-        incidents = GaugeMetricFamily(
-            "leadguard_open_incidents", "Open incidents", labels=["severity"]
-        )
+        incidents = GaugeMetricFamily("leadguard_open_incidents", "Open incidents", labels=["severity"])
         for severity, count in samples["incidents"].items():
             incidents.add_metric([severity], count)
         yield incidents
@@ -92,6 +90,7 @@ class DatabaseCollector:
     def _samples(self) -> dict[str, Any]:
         from app.db.db import get_session_factory
         from app.db.models import Check, Incident, Outbox, WorkerHeartbeat
+        from app.modules.monitoring.service import CHECK_CATALOG
 
         now = datetime.now(UTC)
         with get_session_factory()() as session:
@@ -101,9 +100,14 @@ class DatabaseCollector:
             checks = session.execute(
                 sa.select(Check.check_type, sa.func.max(Check.checked_at)).group_by(Check.check_type)
             ).all()
-            pending = session.scalar(
-                sa.select(sa.func.count(Outbox.id)).where(Outbox.status == "PENDING")
-            )
+            # ``integration_connection`` is written only when a human presses
+            # "Проверить подключение"; it is not a periodic platform check, so it
+            # must not feed the "checks are stale" alert. The catalog is the
+            # single definition of the checks the workers keep fresh.
+            periodic_checks = [
+                (check_type, checked_at) for check_type, checked_at in checks if check_type in CHECK_CATALOG
+            ]
+            pending = session.scalar(sa.select(sa.func.count(Outbox.id)).where(Outbox.status == "PENDING"))
             oldest = session.scalar(
                 sa.select(sa.func.min(Outbox.next_attempt_at)).where(
                     Outbox.status.in_(("PENDING", "PROCESSING"))
@@ -130,7 +134,7 @@ class DatabaseCollector:
             "queue_age": age_seconds(oldest) if oldest is not None else 0.0,
             "heartbeats": heartbeats,
             "reconciliation_last": reconciliation,
-            "checks": {check_type: age_seconds(seen) for check_type, seen in checks},
+            "checks": {check_type: age_seconds(seen) for check_type, seen in periodic_checks},
             "incidents": {severity: float(count) for severity, count in incidents},
         }
 

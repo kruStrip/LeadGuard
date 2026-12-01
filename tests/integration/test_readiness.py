@@ -51,9 +51,25 @@ def test_metrics_requires_token_outside_loopback(client) -> None:
 
 
 def test_metrics_collect_shared_database_state(client, db) -> None:
+    from datetime import timedelta
+
+    from app.core.clock import get_clock
+    from app.db.models import Check
     from app.modules.monitoring.service import record_worker_heartbeat
 
     record_worker_heartbeat(db, "reconcile")
+    now = get_clock().now()
+    db.add_all(
+        [
+            Check(
+                check_type="integration_connection",
+                checked_at=now - timedelta(hours=1),
+                status="OK",
+                details={},
+            ),
+            Check(check_type="api", checked_at=now - timedelta(seconds=30), status="OK", details={}),
+        ]
+    )
     db.commit()
 
     response = client.get("/metrics", headers={"x-metrics-token": "test-metrics-token"})
@@ -62,6 +78,8 @@ def test_metrics_collect_shared_database_state(client, db) -> None:
     assert 'leadguard_worker_heartbeat_age_seconds{component="reconcile"}' in response.text
     assert "leadguard_queue_pending" in response.text
     assert "leadguard_open_incidents" in response.text
+    assert 'check_type="api"' in response.text
+    assert 'check_type="integration_connection"' not in response.text
 
 
 def test_security_headers_present(client) -> None:
