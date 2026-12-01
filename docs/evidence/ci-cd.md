@@ -33,6 +33,10 @@ docs              success
 
 Первый прогон (`46715874586`) упал на `mypy` под Python 3.12: распаковка строк SQLAlchemy типизировалась как `object`. Исправлено явным `cast` в `backend/app/modules/analytics/service.py` (коммит `2f3a94b`), после чего CI зелёный.
 
+Позднее документация о публичном TLS опубликована коммитом `c4f354d`; CI run
+[46725310153](https://github.com/kruStrip/LeadGuard/actions/runs/46725310153) —
+`success` (quality, docs, terraform-format).
+
 ## 3. CD
 
 Run [46718263340](https://github.com/kruStrip/LeadGuard/actions/runs/46718263340), `workflow_dispatch` на `master`:
