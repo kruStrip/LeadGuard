@@ -124,7 +124,7 @@ docker start leadguard-pg
 - Документы — в приватном S3-бакете, ключи из Lockbox, удаление с аудитом; DataLens — 5 датасетов, 4 чарта и дашборд, CSV обновляется вручную.
 - Мониторинг: Prometheus на loopback, отказ API/БД обнаружен алертом ≤3 мин; firing/recovery доставляются в Telegram, а полный отказ VM дополнительно наблюдает внешний watchdog в Cloud Functions.
 - Маршрут Telegram-алертов: Prometheus-правило → `leadguard-alerts` → Telegram Bot API → `TELEGRAM_CHAT_ID` из env на VM. Тестовая доставка проверена в отдельный видимый чат; production-маршрут на приватный чат владельца не менялся.
-- Презентация: `docs/LeadGuard-presentation.pptx` (13 слайдов, заметки докладчика) и `docs/LeadGuard-presentation.pdf`; видео — `docs/demo/leadguard-demo.mp4`.
+- Презентация: `docs/LeadGuard-presentation.pptx` (14 слайдов, заметки докладчика) и `docs/LeadGuard-presentation.pdf`; видео — `docs/demo/leadguard-demo.mp4`.
 
 ## 3. Что говорить нельзя
 

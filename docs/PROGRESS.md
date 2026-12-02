@@ -268,7 +268,7 @@ S3 documents (public API)         → upload 200 → ACCEPTED → download 200, 
 
 - README с запуском, демо-аккаунтами, ограничениями и картой документации.
 - `docs/deployment.md`, `docs/operations.md`, `docs/runbooks/restore.md`, `docs/backup-restore.md`, `docs/security-hardening.md`, `docs/costs.md`, `docs/api.md`, `docs/testing.md`, `docs/demo.md`, `docs/presentation.md`.
-- Финальная презентация: `docs/LeadGuard-presentation.pptx` (13 слайдов, заметки докладчика) и `docs/LeadGuard-presentation.pdf`; валидация вёрстки — PASS.
+- Финальная презентация: `docs/LeadGuard-presentation.pptx` (14 слайдов, заметки докладчика, включая фактическую инвентаризацию облачных ресурсов) и `docs/LeadGuard-presentation.pdf`; валидация вёрстки — PASS.
 - Демо-видео: `docs/demo/leadguard-demo.mp4` — 78,9 с, 1920×1080, 30 fps, русская озвучка, титры и оригинальная фоновая музыка; путь A→B из шести шагов, панель, Yandex Cloud, DataLens, amoCRM, схема алертов и реальные Telegram-сообщения firing/recovery; статичные экраны без приближения камеры; секретов и реальных email в кадрах нет.
 - `docs/evidence/acceptance-run.md` с фактическими командами и результатами.
 - Матрица F/N и backlog обновлены фактическими статусами.

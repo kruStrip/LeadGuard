@@ -1,6 +1,6 @@
 # LeadGuard — презентация проекта
 
-**Формат:** 13 слайдов, 10–12 минут + демонстрация. Файлы: `docs/LeadGuard-presentation.pptx` (редактируемая) и `docs/LeadGuard-presentation.pdf` (для сдачи).
+**Формат:** 14 слайдов, 10–12 минут + демонстрация. Файлы: `docs/LeadGuard-presentation.pptx` (редактируемая) и `docs/LeadGuard-presentation.pdf` (для сдачи).
 **Принцип:** только подтверждённые факты; ограничения озвучиваются явно.
 
 ---
@@ -120,11 +120,30 @@
 - Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
 - Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и семью постоянными systemd-сервисами плюс oneshot `leadguard-secrets`; Nginx публикует веб по HTTPS, API/БД/metrics остаются на loopback. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 219 passed локально, 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup и PITR в Object Storage, Lockbox, приватный S3 для документов, DataLens и внешний watchdog; публичный TLS: `https://leadguard.kotelnikova-ek.ru`, сертификат Let's Encrypt до 2027-03-01, smoke PASS (`docs/evidence/public-tls.md`). Не развёрнуты: managed PostgreSQL, Monium и автономная SQL-функция `database_external`; живой вызов GigaChat выполнен (`GigaChat-2`); AutoSSH не заявляется; публичный веб — осознанное отклонение от N01.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и семью постоянными systemd-сервисами плюс oneshot `leadguard-secrets`; Nginx публикует веб по HTTPS, API/БД/metrics остаются на loopback. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 219 passed локально, 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup и PITR в Object Storage, Lockbox, приватный S3 для документов, DataLens и внешний watchdog; публичный TLS: `https://leadguard.kotelnikova-ek.ru`, сертификат Let's Encrypt до 2027-03-01, smoke PASS (`docs/evidence/public-tls.md`). Не развёрнуты: managed PostgreSQL, Monium и автономная SQL-функция `database_external`; живой вызов GigaChat выполнен (`GigaChat-2`); AutoSSH не заявляется; публичный веб — осознанное отклонение от N01. Полная инвентаризация облачных ресурсов — на слайде 8.
 
 ---
 
-## Слайд 8. Защита и данные
+## Слайд 8. Что именно развёрнуто в облаке
+
+**Фактическая инвентаризация** (снимок консоли 2026-12-02, сверено с `yc`):
+
+| Сервис | Количество | Назначение |
+|---|---|---|
+| Cloud DNS | 2 зоны · 7 записей | Приватные зоны VPC (`internal.` и reverse); публичная зона домена — в Beget |
+| Cloud Functions | 1 функция · 1 триггер | `leadguard-watchdog`: проверка `/health/ready` каждые 5 минут |
+| Compute Cloud | 1 ВМ · 1 диск | `leadguard-app-a`: 2 vCPU / 4 ГБ RAM / 20 ГБ HDD, `ru-central1-a` |
+| IAM | 3 сервисных аккаунта | `leadguard-vm`, `leadguard-documents`, `leadguard-watchdog` |
+| Lockbox | 4 секрета | S3 backup, S3 документов, Telegram watchdog, GigaChat |
+| Marketplace | 1 продукт | Подключён в каталоге; в архитектуре и проверках не используется |
+| Object Storage | 2 бакета · 204,55 МБ | Off-site backup + WAL/PITR и приватные документы; версионирование |
+| VPC | 2 сети · 6 подсетей | `default` (4 авто) + `leadguard-vpc` (2); 3 группы безопасности |
+
+**Честная граница:** Managed PostgreSQL, Monium и WAF не созданы.
+
+---
+
+## Слайд 9. Защита и данные
 
 - Argon2id, серверные сессии, HttpOnly/SameSite, CSRF.
 - RBAC: 5 ролей, 24 разрешения; аудит чувствительных действий.
@@ -136,7 +155,7 @@
 
 ---
 
-## Слайд 9. Мониторинг, BI и агенты
+## Слайд 10. Мониторинг, BI и агенты
 
 **Мониторинг:**
 
@@ -151,7 +170,7 @@
 
 ---
 
-## Слайд 10. Тестирование и восстановление
+## Слайд 11. Тестирование и восстановление
 
 **Факт 2026-12-02:**
 
@@ -177,7 +196,7 @@
 
 ---
 
-## Слайд 11. Демонстрация и итог
+## Слайд 12. Демонстрация и итог
 
 **Показать:**
 
@@ -198,7 +217,7 @@
 
 ---
 
-## Слайд 12. Коммерциализация
+## Слайд 13. Коммерциализация
 
 **Гипотеза:** подписка по числу интеграций/объёму заявок/уровню поддержки.
 
@@ -216,7 +235,7 @@
 
 ---
 
-## Слайд 13. Приложение. Ответы на вероятные вопросы
+## Слайд 14. Приложение. Ответы на вероятные вопросы
 
 **Почему не exactly-once?**
 Внешний API не даёт транзакции с нашей БД. Гарантируем идемпотентный приём и безопасный повтор, ограниченный CRM.
