@@ -160,6 +160,79 @@ def test_tampered_object_is_not_downloaded(db, seeded) -> None:
     assert "целостность" in exc.value.message.lower()
 
 
+def test_document_delete_removes_row_object_and_audits(db, seeded) -> None:
+    doc, _ = _upload(db, seeded, data=PDF + b"delete-" + uuid.uuid4().hex.encode())
+    db.commit()
+    name = doc.original_name
+    assert get_storage().exists(doc.object_key, doc.version_id)
+    removed = documents.delete_document(
+        db,
+        company_id=seeded.company_a.id,
+        document_id=doc.id,
+        actor_id=seeded.users["owner"].id,
+    )
+    db.commit()
+    assert removed.id == doc.id
+    assert db.get(Document, doc.id) is None
+    assert not get_storage().exists(doc.object_key, doc.version_id)
+    entry = db.scalar(sa.select(AuditLog).where(AuditLog.action == "document.deleted"))
+    assert entry is not None
+    assert entry.target_id == str(doc.id)
+    assert entry.safe_details["original_name"] == name
+
+
+def test_delete_document_api_requires_delete_permission(client, login, db, seeded) -> None:
+    from tests.helpers import auth_headers
+
+    doc, _ = _upload(db, seeded, data=PDF + b"api-" + uuid.uuid4().hex.encode())
+    db.commit()
+
+    support = login("support")
+    denied = client.delete(f"/api/v1/documents/{doc.id}", headers=auth_headers(support))
+    assert denied.status_code == 403
+
+    owner = login("owner")
+    ok = client.delete(f"/api/v1/documents/{doc.id}", headers=auth_headers(owner))
+    assert ok.status_code == 200
+    assert ok.json()["deleted"] is True
+    db.expunge_all()
+    assert db.scalar(sa.select(sa.func.count(Document.id)).where(Document.id == doc.id)) == 0
+
+
+def test_document_delete_is_tenant_scoped(db, seeded) -> None:
+    doc, _ = _upload(db, seeded)
+    db.commit()
+    with pytest.raises(NotFound):
+        documents.delete_document(
+            db, company_id=seeded.company_b.id, document_id=doc.id, actor_id=None
+        )
+    assert get_storage().exists(doc.object_key, doc.version_id)
+    assert db.get(Document, doc.id) is not None
+
+
+def test_document_delete_fails_closed_when_storage_rejects(db, seeded, monkeypatch) -> None:
+    from app.adapters.storage import StorageError
+
+    doc, _ = _upload(db, seeded, data=PDF + b"keep-" + uuid.uuid4().hex.encode())
+    db.commit()
+
+    class BrokenStorage:
+        def delete(self, object_key: str, version_id: str) -> None:
+            raise StorageError("denied")
+
+    monkeypatch.setattr(documents, "get_storage", lambda: BrokenStorage())
+    with pytest.raises(PreconditionFailed):
+        documents.delete_document(
+            db,
+            company_id=seeded.company_a.id,
+            document_id=doc.id,
+            actor_id=seeded.users["owner"].id,
+        )
+    db.rollback()
+    assert db.get(Document, doc.id) is not None
+    assert get_storage().exists(doc.object_key, doc.version_id)
+
+
 def test_documents_are_tenant_scoped(db, seeded) -> None:
     doc, _ = _upload(db, seeded)
     db.commit()

@@ -10,7 +10,7 @@
 | Object Storage | создан | off-site bucket `leadguard-offsite-b1g1dkpiqk5a1e82n84t` и приватный `leadguard-documents-b1g1dkpiqk5a1e82n84t` (versioning, лимит 1 GiB) |
 | Cloud Function | развёрнута (free tier) | `leadguard-watchdog` + таймер 5 мин; в пределах бесплатного лимита (1 млн вызовов/10 ГБ·час) |
 | Lockbox | создан | секреты `leadguard-backup-s3`, `leadguard-documents-s3`, `leadguard-watchdog` |
-| DataLens / Monium | DataLens подключён (0 ₽), Monium — нет | DataLens: 15-дневный триал, затем одно бесплатное место; 4 датасета, 3 чарта, дашборд; CSV обновляется вручную |
+| DataLens / Monium | DataLens подключён (0 ₽), Monium — нет | DataLens: 15-дневный триал, затем одно бесплатное место; 5 датасетов, 4 чарта, дашборд; CSV обновляется вручную |
 | Бюджетное уведомление | **активно** | `LeadGuard monthly limit 3999 RUB` |
 | Потребление за текущий период | подтверждено консолью 01.12.2026 | **12,23 ₽**, скидка **−12,23 ₽**, к оплате **0,00 ₽** |
 | Грант | активен | **3 990 ₽ / 4 000 ₽**, 21.11.2026–20.01.2027 (50 дней) |

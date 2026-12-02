@@ -373,7 +373,7 @@ SMOKE TEST PASSED
 release 939603e deployed and smoke-tested
 ```
 
-Проверка кода перед релизом на VM: `pytest` — **215 passed** локально на `0bbeb4f`; на VM последний полный прогон — 189 passed на `25cd41f`; исторический прогон на `9e80688` — 174 passed.
+Проверка кода перед релизом на VM: `pytest` — **219 passed** локально на текущей ревизии; на VM последний полный прогон — 189 passed на `25cd41f`; исторический прогон на `9e80688` — 174 passed.
 
 Релиз `0bbeb4f` (runtime-секреты перед миграцией и воркерами) развёрнут self-hosted runner'ом 2026-12-01: CI run `46746808008` — success, Deploy run `46747092182` — `release 0bbeb4f deployed and smoke-tested`. Документы переведены на S3, ключи приходят из Lockbox в `/run/leadguard/runtime.env`.
 

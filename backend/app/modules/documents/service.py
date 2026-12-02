@@ -353,6 +353,44 @@ def reject_document(
     return doc
 
 
+def delete_document(
+    db: Session,
+    *,
+    company_id: uuid.UUID,
+    document_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    ip: str | None = None,
+) -> Document:
+    """Permanently remove a document row and its stored object.
+
+    Deletion is irreversible and fail-closed: the blob is removed first, so a
+    storage error aborts the operation instead of leaving a database row that
+    claims to be downloadable.  An audit entry records what was deleted.
+    """
+    doc = get_document(db, company_id, document_id)
+    try:
+        get_storage().delete(doc.object_key, doc.version_id)
+    except StorageError as exc:
+        raise PreconditionFailed(f"Не удалось удалить файл из хранилища: {exc}") from exc
+    audit(
+        db,
+        action="document.deleted",
+        company_id=company_id,
+        actor_id=actor_id,
+        target_type="document",
+        target_id=doc.id,
+        details={
+            "original_name": doc.original_name,
+            "size_bytes": doc.size_bytes,
+            "sha256": doc.sha256,
+            "status": doc.status,
+        },
+        ip=ip,
+    )
+    db.delete(doc)
+    return doc
+
+
 def stats(db: Session, company_id: uuid.UUID) -> dict[str, int]:
     rows = db.execute(
         sa.select(Document.status, sa.func.count(Document.id))

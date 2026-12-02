@@ -63,6 +63,12 @@
                         </form>
                       {% endif %}
                     {% endif %}
+                    {% if 'documents.delete' in permissions %}
+                      <form method="post" action="/app/documents/{{ doc.id }}/delete" class="inline-form" data-confirm="Удалить документ без возможности восстановления?">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="button button-danger button-small">Удалить</button>
+                      </form>
+                    {% endif %}
                   </div>
                 </td>
               </tr>

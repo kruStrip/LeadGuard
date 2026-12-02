@@ -25,7 +25,7 @@
 | LG-B-05 | RBAC и tenant isolation | F06 | DONE | `permissions.py`, `test_tenant.py` (7) |
 | LG-B-06 | Seed 3 компании/5 источников/1000 заявок | F01 | DONE | `app/seed.py`, `var/seed-summary.json` |
 | LG-B-07 | CI: ruff, mypy, pytest | все | DONE | `.github/workflows/ci.yml`; GitHub Actions run 46718216883 — success |
-| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 215 passed локально (Python 3.14); на VM последний полный прогон — 189 (`25cd41f`) |
+| LG-B-08 | Тесты фундамента | F01, F06 | DONE | 219 passed локально (Python 3.14); на VM последний полный прогон — 189 (`25cd41f`) |
 
 ## Инкремент C — вертикальный срез (этапы 3–4)
 
@@ -66,13 +66,13 @@
 
 | ID | Задача | Требование | Статус | Доказательство / блокер |
 |---|---|---|---|---|
-| LG-F-01 | Storage adapter local/S3, версии, проверка файлов, права | F07 | DONE (S3 в production) | `test_documents.py` (9), `test_storage_s3.py`; приватный бакет, ключи из Lockbox, сквозная проверка — `docs/evidence/s3-documents.md` |
+| LG-F-01 | Storage adapter local/S3, версии, проверка файлов, права | F07 | DONE (S3 в production) | `test_documents.py` (14), `test_storage_s3.py`; приватный бакет, ключи из Lockbox, сквозная проверка — `docs/evidence/s3-documents.md`; удаление документа (БД + объект + аудит `document.deleted`, право `documents.delete`) проверено на tenant/403/fail-closed |
 | LG-F-02 | In-app уведомления, dedupe, настройки | F08 | DONE | `notifications` модуль/UI |
 | LG-F-03 | Autonomous DB check function (вне ВМ) | F08 | DONE (код), BLOCKED (deploy) | `functions/db_check/`; не развёрнута |
 | LG-F-04 | Scheduler/triggers, тестируемые вызовы | F08 | DONE | checks/reconcile циклы |
 | LG-F-05 | Метрики Prometheus, freshness, дашборды, алерты, runbooks | N03 | DONE (VM, loopback + Telegram) | Prometheus/node/blackbox на VM, 4 target `up`; Alertmanager нет, `leadguard-alerts` доставляет firing/recovery в Telegram (baseline и тест доставлены) |
-| LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API + DataLens, ручное обновление) | analytics API; CSV-снимок `scripts/datalens_snapshot.py`; подключение, 4 датасета, 3 чарта и дашборд — `docs/evidence/datalens-workbook.md` |
-| LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (детерминированный), PARTIAL (живая облачная модель) | `test_agents.py` (10), `test_ai_narrator.py`; адаптер GigaChat и безопасный промпт готовы, реальный вызов ждёт ключ в Lockbox |
+| LG-F-06 | BI views + SQL-контроль | F09 | DONE (SQL/API + DataLens, ручное обновление) | analytics API; CSV-снимок `scripts/datalens_snapshot.py` (6 CSV, включая `security.csv`); подключение, 5 датасетов, 4 чарта и дашборд; ручное обновление 2026-12-02 — `docs/evidence/datalens-workbook.md` |
+| LG-F-07 | 5 AI-агентов, типизированные read-only инструменты, чат, аудит | F09 | DONE (детерминированный + живой GigaChat-2) | `test_agents.py` (10), `test_ai_narrator.py`; адаптер GigaChat и безопасный промпт; живая генерация через `AI_BACKEND=gigachat`, модель `GigaChat-2` — `docs/evidence/gigachat-live.md` |
 | LG-F-08 | Terraform, nginx, systemd, deploy/rollback, costs | N01, N05 | DONE (apply + deploy pipeline) | VM/SG/VPC развёрнуты; bare remote `/srv/leadguard.git`; релиз `0bbeb4f` через `deploy.sh`; egress 9443 для GigaChat OAuth; см. `docs/costs.md` |
 | LG-F-09 | amoCRM adapter | P2 | DONE (real account) | `tests/contract/test_amocrm_adapter.py` (24); `check_connection` HTTP 200; доставка в сделку `16828203` — `accepted:verified`; см. `docs/evidence/acceptance-run.md` §10 |
 
@@ -89,7 +89,7 @@
 
 | ID | Задача | Требование | Статус | Доказательство |
 |---|---|---|---|---|
-| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local pytest + VM smoke/load) | 215 passed локально; на VM последний полный прогон — 189 (`25cd41f`); p95 180.8 ms; failure drill PASS; ZAP FAIL-NEW 0 |
+| LG-H-01 | Unit/integration/contract/E2E/security/performance | F01–F10 | DONE (local pytest + VM smoke/load) | 219 passed локально; на VM последний полный прогон — 189 (`25cd41f`); p95 180.8 ms; failure drill PASS; ZAP FAIL-NEW 0 |
 | LG-H-02 | Матрица F/N с фактическими результатами | все | DONE | `docs/acceptance.md`, evidence |
 | LG-H-03 | README, API, runbooks, презентация | все | DONE | docs suite, `presentation.md` |
 | LG-H-04 | Демо-сценарий и резервная запись | F10 | DONE (сценарий/план) | `docs/demo.md`; запись не приложена |
@@ -117,4 +117,4 @@
 | H | 4 | 0 | 0 |
 | I | 1 | 0 | 3 |
 
-Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, WAL/PITR (RPO ≈ 1 мин), мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — **215 passed локально** (Python 3.14), на VM последний полный прогон — 189 (`25cd41f`). Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup, документов и watchdog. DataLens подключён: 4 датасета, 3 чарта, дашборд, обновление — ручная перезагрузка CSV. Документы переведены на S3 с ключами из Lockbox. GigaChat-адаптер готов и покрыт тестами, но живой вызов не выполнен: нет ключа в Lockbox. Остаются `BLOCKED`/`PARTIAL`/`NOT RUN`: LG-F-03 (автономная DB-функция не развёрнута), живой вызов GigaChat, Monium, managed PostgreSQL, AutoSSH (шаблон проверен), плановое обновление DataLens и включение WAF/полного пентеста (вне MVP). Публичный TLS/домен и production-режим включены 2026-12-01 (`docs/evidence/public-tls.md`); это осознанное отклонение от N01, зафиксированное в `docs/acceptance.md`.
+Точные ограничения: облачный контур развёрнут (VM + локальный PostgreSQL), smoke/load/restore drill, автоматический backup, off-site копия в Object Storage с проверенным восстановлением, WAL/PITR (RPO ≈ 1 мин), мониторинг, Telegram-алерты и аварийные учения выполнены; pytest на текущей ревизии — **219 passed локально** (Python 3.14), на VM последний полный прогон — 189 (`25cd41f`). Реальная amoCRM проверена: внешняя интеграция, долгоживущий токен, доставка и сверка сделки. Lockbox подключён для ключей backup, документов, GigaChat и watchdog. DataLens подключён: 5 датасетов, 4 чарта, дашборд; снимок 2026-12-02 обновлён вручную и сверен с API, `security.csv` собран ролью `security`, датасет `LeadGuard security` — `docs/evidence/datalens-workbook.md`. Документы переведены на S3 с ключами из Lockbox; реализовано удаление документа с аудитом `document.deleted`. GigaChat-2 вызывается вживую (`AI_BACKEND=gigachat`, `docs/evidence/gigachat-live.md`). Остаются `BLOCKED`/`PARTIAL`/`NOT RUN`: LG-F-03 (автономная DB-функция не развёрнута), Monium, managed PostgreSQL, AutoSSH (шаблон проверен), плановое/автоматическое обновление DataLens (коннектор «Файлы» только ручной) и включение WAF/полного пентеста (вне MVP). Публичный TLS/домен и production-режим включены 2026-12-01 (`docs/evidence/public-tls.md`); это осознанное отклонение от N01, зафиксированное в `docs/acceptance.md`.

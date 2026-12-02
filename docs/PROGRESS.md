@@ -10,7 +10,7 @@
 | Этап | Содержание | Статус | Ключевое доказательство |
 |---|---|---|---|
 | 1 | Системное проектирование | DONE | `docs/requirements.md`, `architecture.md`, `data-model.md`, `security.md`, ADR 0001–0009 |
-| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 215 тестов |
+| 2 | Технический фундамент | DONE | PostgreSQL, Alembic, auth/RBAC, seed, health, 219 тестов |
 | 3 | Ядро доставки | DONE | ingest + outbox + publisher/delivery, integration-тесты |
 | 4 | CRM-интеграции | DONE (эмулятор + реальная amoCRM) | контракт адаптера, 24 contract-теста, реальная доставка в сделку `16828203` |
 | 5 | Диагностика и восстановление | DONE | правила, инциденты, retry, reconciliation, recovery-тесты |
@@ -20,7 +20,7 @@
 | 9 | ИИ-агенты | DONE (детерминированный + живой GigaChat) | 5 ролей, read-only tools, 10 unit-тестов, GigaChat-2 narration |
 | 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 12,23 ₽ покрыты грантом |
 | 11 | Безопасность, восстановление, IaC | DONE (локально + VM) | security-тесты, auto backup + restore, hardening, Terraform |
-| 12 | Тестирование и приёмка | DONE | 215 passed локально; p95 180.8 мс; failure drill PASS; ZAP FAIL-NEW 0; matrix F/N |
+| 12 | Тестирование и приёмка | DONE | 219 passed локально; p95 180.8 мс; failure drill PASS; ZAP FAIL-NEW 0; matrix F/N |
 | 13 | Документация и защита | DONE | README, docs suite, demo, presentation, evidence |
 | 14 | Коммерческое развитие | NOT_APPLICABLE (вне обязательного объёма) | гипотезы и ограничения в `docs/presentation.md` |
 
@@ -57,7 +57,7 @@
 ```text
 .venv/bin/python -m app.cli migrate   → migrations applied
 .venv/bin/python -m app.cli seed --force --leads 200 → 1000 leads, 5 sources, 3 companies
-.venv/bin/python -m pytest            → 215 passed (локально, Python 3.14)
+.venv/bin/python -m pytest            → 219 passed (локально, Python 3.14)
 ```
 
 **Проблемы:** при обновлении окружения контейнер PostgreSQL останавливался; восстановление — `docker start leadguard-pg` и `pg_isready`. SQLite сознательно не используется.
@@ -122,11 +122,12 @@
 - Версии, hash, размер, MIME/структурные проверки, quarantine → accepted/rejected.
 - Нет заявления об антивирусе: выполняется только структурная проверка.
 - Проверка отсутствующего/подменённого объекта отклоняет версию.
+- Удаление документа: жёсткое удаление объекта и строки, аудит `document.deleted`, право `documents.delete` только у `owner`; API `DELETE /api/v1/documents/{id}` и кнопка с подтверждением в UI.
 - Legacy-документ перенесён скриптом `scripts/migrate_documents_to_s3.py` (`migrated=1`), сквозная загрузка/скачивание проверены на production.
 - Независимая Cloud Function `functions/db_check/handler.py` — шаблон (psycopg, секрет из env, без доступа к внутренним модулям ВМ), но в облаке не развёрнута.
 - Уведомления с dedupe и настройками.
 
-**Доказательства:** `test_documents.py` (9), `test_storage_s3.py`, `test_checks.py` (10), `docs/evidence/s3-documents.md`, README функции.
+**Доказательства:** `test_documents.py` (14), `test_storage_s3.py`, `test_checks.py` (10), `docs/evidence/s3-documents.md`, README функции.
 
 ## Этап 8 — наблюдаемость и BI
 
@@ -141,11 +142,12 @@
 - `scripts/load_test.py`: локально 200/200 успешных запросов, 10 конкурентных, p95 **157.3 мс**, p99 191.4 мс, 72.78 rps; на VM — 200/200, p95 **180.8 мс**, 85.88 rps.
 - CSV-снимок `scripts/datalens_snapshot.py` (`20261201T205254Z`): summary 19, daily 30, errors 5, sources 2, quality 8, leads 400; `security.csv` пропущен (у роли `owner` нет `audit.read`).
 - Повторный снимок (`20261202T083204Z`, период 02.11–02.12): summary 19, daily 30, errors 5, sources 2, quality 8, leads 396; 5 файлов заменены в подключении через **Заменить**, дашборд и KPI сохранены (`394/306`, 77,7%).
-- DataLens: CSV-подключение («Файлы»), 4 датасета, 3 чарта, KPI-виджет и дашборд «LeadGuard — доставка лидов» (`aqg78lgimfa6t`), организация `organization-typhoon-375`, workbook «LeadGuard BI» (`6mc0mzde5m0yp`).
+- Снимок с `security.csv` (`20261202T085607Z`, роль `security`): все 6 CSV, `security.csv` 10 строк, `skipped` пуст; по нему созданы датасет `LeadGuard security` (`4kdl1rgu15yun`) и чарт «LeadGuard — безопасность» (`iyrzmhcvsygy1`).
+- DataLens: CSV-подключение («Файлы»), 5 датасетов (включая `LeadGuard security` по `security.csv`), 4 чарта, KPI-виджет и дашборд «LeadGuard — доставка лидов» (`aqg78lgimfa6t`), организация `organization-typhoon-375`, workbook «LeadGuard BI» (`6mc0mzde5m0yp`).
 - DataLens активирован без платёжного аккаунта: 15-дневный триал, затем одно бесплатное место. Плановое обновление невозможно (Yandex Query отключён 2026-12-01, у Files-коннектора нет API/расписания), обновление — ручная замена CSV.
 - Сверка: `306 / 394 = 0,7766`, `22 + 56 + 10 = 88`, серия и разрез по источникам сходятся со сводкой.
 
-**Доказательства:** `docs/evidence/datalens-workbook.md`, `docs/evidence/datalens-snapshot.md`, `docs/evidence/datalens-dashboard.png`, `docs/evidence/datalens-dashboard-2026-12-02.png`.
+**Доказательства:** `docs/evidence/datalens-workbook.md`, `docs/evidence/datalens-snapshot.md`, `docs/evidence/datalens-dashboard.png`, `docs/evidence/datalens-dashboard-2026-12-02.png`, `docs/evidence/datalens-security-2026-12-02.png`.
 
 ## Этап 9 — ИИ-агенты
 
@@ -210,7 +212,7 @@
 - WAL/PITR: `pg_receivewal` в `wal/`, ежедневный `pg_basebackup` в `base/`; PITR доказан восстановлением на точку (`docs/evidence/pitr.md`), RPO ≈ 1 мин.
 - ZAP baseline по публичному стенду: `FAIL-NEW: 0`, `WARN-NEW: 4` (все информационные), `PASS: 64`; отчёт и разбор — `docs/evidence/zap-baseline.md`.
 - Внешний watchdog (Cloud Function + timer 5 мин) проверяет публичный `/health/ready` и доставляет тревогу в Telegram (`docs/evidence/external-watchdog.md`).
-- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 189 passed (`9e80688`), локально на текущей ревизии — 215 passed.
+- Учения на VM: DB stop → readiness 503 ~100 мс, recovery ~50 мс; API/DB stop → алерты `firing` и recovery; прогон pytest на VM — 189 passed (`9e80688`), локально на текущей ревизии — 219 passed.
 
 **Не выполнено:** restore drill на облачной managed PostgreSQL — NOT RUN/BLOCKED (кластер не создавался и не оплачивается). Off-site копия, WAL/PITR и внешний watchdog развёрнуты и проверены 2026-12-01; restore drill и автоматический backup на локальном PostgreSQL VM выполнены. Полный пентест, WAF, антивирус и HA — вне MVP и бюджета.
 
@@ -222,7 +224,7 @@
 
 ```text
 .venv/bin/python -m pytest -q
-215 passed
+219 passed
 
 .venv/bin/ruff check backend simulators tests functions scripts
 All checks passed!

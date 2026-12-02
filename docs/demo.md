@@ -95,7 +95,7 @@ docker start leadguard-pg
 - Одна VM, без HA/SLA.
 - N02: локально p95 157 мс; на облачной VM — p95 181 мс, 200/200 ok.
 - Restore drill и ежедневный backup проверены на VM (counts + SHA-256, RTO 1 с на 532 KB); off-site копия в Object Storage проверена (`OFFSITE_RESTORE_VERIFIED`), WAL/PITR — `PITR_VERIFIED` с RPO ≈ 1 мин; managed PostgreSQL и RPO near-zero на managed не подтверждены.
-- Документы — в приватном S3-бакете, ключи из Lockbox; DataLens — 4 датасета, 3 чарта и дашборд, CSV обновляется вручную.
+- Документы — в приватном S3-бакете, ключи из Lockbox, удаление с аудитом; DataLens — 5 датасетов, 4 чарта и дашборд, CSV обновляется вручную.
 - Мониторинг: Prometheus на loopback, отказ API/БД обнаружен алертом ≤3 мин; firing/recovery доставляются в Telegram, а полный отказ VM дополнительно наблюдает внешний watchdog в Cloud Functions.
 
 ## 3. Что говорить нельзя

@@ -120,7 +120,7 @@
 - Backup/restore drill и runbook; ежедневный `pg_dump` по таймеру.
 - Prometheus/node/blackbox на loopback; bare Git-репозиторий и `deploy.sh`.
 
-**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и семью постоянными systemd-сервисами плюс oneshot `leadguard-secrets`; Nginx публикует веб по HTTPS, API/БД/metrics остаются на loopback. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 215 passed локально (`0bbeb4f`), 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup и PITR в Object Storage, Lockbox, приватный S3 для документов, DataLens и внешний watchdog; публичный TLS: `https://leadguard.kotelnikova-ek.ru`, сертификат Let's Encrypt до 2027-03-01, smoke PASS (`docs/evidence/public-tls.md`). Не развёрнуты: managed PostgreSQL, Monium и автономная SQL-функция `database_external`; живой вызов GigaChat ждёт ключ в Lockbox; AutoSSH не заявляется; публичный веб — осознанное отклонение от N01.
+**Статус:** `terraform fmt`/`validate` PASS; `apply` выполнен 2026-12-01. Развёрнуты VPC, 2 подсети, SG и VM `leadguard-app-a` (2 vCPU / 4 GB / 20 GB HDD) с локальным PostgreSQL, Nginx, Prometheus и семью постоянными systemd-сервисами плюс oneshot `leadguard-secrets`; Nginx публикует веб по HTTPS, API/БД/metrics остаются на loopback. Smoke test, load test (p95 180.8 мс), restore drill и восстановление из off-site копии пройдены; pytest — 219 passed локально, 189 passed на VM (`25cd41f`); расходы 12,23 ₽ покрыты скидкой (к оплате 0 ₽), грант 3 990 ₽ / 4 000 ₽. Добавлены off-site backup и PITR в Object Storage, Lockbox, приватный S3 для документов, DataLens и внешний watchdog; публичный TLS: `https://leadguard.kotelnikova-ek.ru`, сертификат Let's Encrypt до 2027-03-01, smoke PASS (`docs/evidence/public-tls.md`). Не развёрнуты: managed PostgreSQL, Monium и автономная SQL-функция `database_external`; живой вызов GigaChat выполнен (`GigaChat-2`); AutoSSH не заявляется; публичный веб — осознанное отклонение от N01.
 
 ---
 
@@ -145,7 +145,7 @@
 - Prometheus на loopback, алерты и дашборд; отказ API/БД проверен учениями;
 - внешний watchdog в Cloud Functions (таймер 5 мин) проверяет публичный `/health/ready`; отдельная SQL-функция `database_external` не развёрнута.
 
-**BI:** SQL-представления, API и DataLens — 4 датасета, 3 чарта, дашборд; обновление CSV ручное (Yandex Query отключён).
+**BI:** SQL-представления, API и DataLens — 5 датасетов, 4 чарта, дашборд; обновление CSV ручное (Yandex Query отключён).
 
 **5 агентов:** бизнес-аналитик, sysadmin, качество, ИБ, помощник руководителя. Только чтение и проверенные факты; адаптер GigaChat готов, живой вызов ждёт ключ в Lockbox.
 
@@ -157,7 +157,7 @@
 
 - `ruff` — PASS;
 - `mypy` — 74 файла, PASS;
-- `pytest` локально на ревизии `0bbeb4f` — **215 passed**; на облачной VM (`25cd41f`) — 189 passed, 103.13 s (на `9e80688` было 174);
+- `pytest` локально на текущей ревизии — **219 passed**; на облачной VM (`25cd41f`) — 189 passed, 103.13 s (на `9e80688` было 174);
 - ZAP baseline по публичному стенду — `FAIL-NEW: 0`, `WARN-NEW: 4` (информационные), `PASS: 64`;
 - restore drill — PASS, контрольные count и SHA-256 совпали, RTO 1 с; PITR — `PITR_VERIFIED`, RPO ≈ 1 мин;
 - load test на VM — 200/200 ok, p95 **180.8 мс**, 85.88 rps;
@@ -190,7 +190,7 @@
 
 - рабочий продукт локально и на публичной облачной VM;
 - честные границы;
-- воспроизводимые тесты — 215 passed локально (`0bbeb4f`), 189 на VM (`25cd41f`);
+- воспроизводимые тесты — 219 passed локально, 189 на VM (`25cd41f`);
 - инфраструктура развёрнута: мониторинг, backup, PITR, S3-документы, DataLens, контролируемые релизы;
 - managed-контур и живой вызов GigaChat — следующие шаги, а не выданное за факт.
 

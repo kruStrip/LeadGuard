@@ -52,7 +52,7 @@ $ .venv/bin/mypy backend
 Success: no issues found in 74 source files
 
 $ .venv/bin/python -m pytest
-215 passed
+219 passed
 ```
 
 Исторический прогон с Telegram-нотификатором на ревизии `25cd41f` проверен локально (Python 3.14) и на облачной VM (Python 3.12.3, PostgreSQL 16.15) против временной БД `leadguard_test`:
@@ -85,7 +85,7 @@ $ TEST_DATABASE_URL='postgresql+psycopg://…@127.0.0.1:5432/leadguard_test' \
 | `tests/integration/test_recovery.py` | 8 | timeout-after-create, UNKNOWN, безопасный retry |
 | `tests/integration/test_retry.py` | 6 | backoff, 429/5xx, предусловия |
 | `tests/integration/test_reconciliation.py` | 6 | confirmed/mismatch/missing/unavailable/stale, пропуск без CRM |
-| `tests/integration/test_documents.py` | 9 | версии, quarantine, hash, права, подмена |
+| `tests/integration/test_documents.py` | 14 | версии, quarantine, hash, права, подмена, удаление/аудит/tenant/fail-closed |
 | `tests/integration/test_checks.py` | 10 | freshness, внешние проверки, инциденты |
 | `tests/integration/test_readiness.py` | 6 | health/ready, недоступная БД, DB-backed метрики; on-demand проверка не попадает в freshness |
 | `tests/integration/test_worker.py` | 5 | циклы, heartbeat, падение worker |
@@ -142,7 +142,7 @@ scripts/backup_check.sh
 | Внешняя доставка алертов | PASS | `leadguard-alerts` (Telegram) + Cloud Function watchdog с таймером 5 мин наблюдает публичный `/health/ready` (`docs/evidence/external-watchdog.md`) |
 | Реальная amoCRM | PASS (real account) | external integration; delivery `16828203` — `accepted:verified`; см. evidence §10 |
 | S3-бэкенд документов | PASS | приватный бакет, ключи из Lockbox, сквозная загрузка/скачивание, анонимный доступ 403 (`docs/evidence/s3-documents.md`) |
-| DataLens | PASS (ручное обновление) | 4 датасета, 3 чарта, дашборд; плановое обновление невозможно — CSV перезагружается вручную (`docs/evidence/datalens-workbook.md`) |
+| DataLens | PASS (ручное обновление) | 5 датасетов, 4 чарта, дашборд; плановое обновление невозможно — CSV перезагружается вручную (`docs/evidence/datalens-workbook.md`) |
 | Monium | BLOCKED | в матрице F/N отсутствует, доступа нет |
 | ZAP baseline | PASS | `FAIL-NEW: 0`, `WARN-NEW: 4` (информационные), `PASS: 64`; только публичная поверхность без аутентификации (`docs/evidence/zap-baseline.md`) |
 | Penetration test | NOT RUN | вне объёма |

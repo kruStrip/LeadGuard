@@ -116,6 +116,9 @@ def test_permission_matrix_is_least_privilege() -> None:
     assert analyst.has("analytics.read") and not analyst.has("audit.read")
     assert security.has("audit.read") and not security.can_view_payload
     assert owner.has("members.write") and not owner.has("platform.admin")
+    assert owner.has("documents.delete")
+    assert not support.has("documents.delete")
+    assert not engineer.has("documents.delete")
     admin = Principal(
         frozenset({"owner"}), frozenset(permissions_for({"owner"}, platform_admin=True)), True
     )

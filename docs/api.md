@@ -214,8 +214,11 @@ signature = hex(HMAC-SHA256(source_secret, message))
 | POST | `/api/v1/documents/{id}/scan` | `documents.write` |
 | POST | `/api/v1/documents/{id}/reject` | `documents.write` |
 | GET | `/api/v1/documents/{id}/download` | `documents.read` |
+| DELETE | `/api/v1/documents/{id}` | `documents.delete` |
 
 Загрузка: поле `file`, опционально `title`. Файл проходит `QUARANTINED → ACCEPTED/REJECTED`; при скачивании проверяется hash и права. Антивирус не заявляется.
+
+Удаление документа — жёсткое: сначала удаляется объект в хранилище (при ошибке хранилища запрос завершается `5xx`, строка БД не трогается), затем строка `documents`, затем пишется аудит `document.deleted`. Право `documents.delete` есть только у роли `owner`; удаление tenant-scoped. В веб-интерфейсе — кнопка удаления с подтверждением (`POST /app/documents/{id}/delete`).
 
 ## 9. AI-агенты
 

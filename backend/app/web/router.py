@@ -1204,6 +1204,32 @@ def document_reject_action(
         return _flash_redirect("/app/documents", err=exc.message)
 
 
+@router.post("/documents/{document_id}/delete")
+def document_delete_action(
+    document_id: uuid.UUID,
+    request: Request,
+    csrf_token: str = Form(...),
+    auth: AuthContext = Depends(require_web_auth),
+    db: Session = Depends(get_db),
+):
+    auth.principal.require("documents.delete")
+    check_web_csrf(auth, csrf_token)
+    try:
+        doc = documents.delete_document(
+            db,
+            company_id=auth.require_company(),
+            document_id=document_id,
+            actor_id=auth.user.id,
+            ip=_client_ip(request),
+        )
+        name = doc.original_name
+        db.commit()
+        return _flash_redirect("/app/documents", msg=f"Документ «{name}» удалён")
+    except AppError as exc:
+        db.rollback()
+        return _flash_redirect("/app/documents", err=exc.message)
+
+
 @router.get("/documents/{document_id}/download")
 def document_download_action(
     document_id: uuid.UUID,

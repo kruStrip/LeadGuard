@@ -1,7 +1,8 @@
 # Evidence — DataLens: подключение, датасеты, чарты, дашборд
 
-Дата сборки: **2026-12-02** (актуальный снимок — `2026-12-02T08:32:05Z`,
-первый снимок — `2026-12-01T20:52:54Z`).
+Дата сборки: **2026-12-02** (актуальный снимок — `2026-12-02T08:56:07Z`,
+снимок для загрузки в DataLens — `2026-12-02T08:32:05Z`, первый снимок —
+`2026-12-01T20:52:54Z`).
 Назначение: доказать, что BI-снимок LeadGuard загружен в DataLens и на нём
 собраны рабочие датасеты, чарты и дашборд, а числа сходятся с API/UI.
 
@@ -25,15 +26,18 @@
 | LeadGuard daily delivery | датасет (`daily_series.csv`) | `m2shfpcptbg25` | <https://datalens.ru/datasets/m2shfpcptbg25-leadguard-daily-delivery> |
 | LeadGuard errors | датасет (`errors.csv`) | `dtj8nmdis32gw` | <https://datalens.ru/datasets/dtj8nmdis32gw-leadguard-errors> |
 | LeadGuard sources | датасет (`sources.csv`) | `ua0qfky2enhad` | <https://datalens.ru/datasets/ua0qfky2enhad-leadguard-sources> |
-| LeadGuard summary | датасет (`summary.csv`, сырой) | `gwmcjeip4zbmz` | <https://datalens.ru/datasets/gwmcjeip4zbmz-leadguard-summary> |
+| LeadGuard summary | датасет (`summary.csv`, поля `metric`/`value`) | `gwmcjeip4zbmz` | <https://datalens.ru/datasets/gwmcjeip4zbmz-leadguard-summary> |
+| LeadGuard security | датасет (`security.csv`) | `4kdl1rgu15yun` | <https://datalens.ru/datasets/4kdl1rgu15yun-leadguard-security> |
 | LeadGuard — доставка по дням | линейный чарт | `csi7h78tsnpav` | <https://datalens.ru/wizard/csi7h78tsnpav-leadguard-dostavka-po-dnyam> |
 | LeadGuard — ошибки доставки | столбчатый чарт | `2i8xjzeus69ul` | <https://datalens.ru/wizard/2i8xjzeus69ul-leadguard-oshibki-dostavki> |
 | LeadGuard — источники | таблица | `q6wmmz0uq0t29` | <https://datalens.ru/wizard/q6wmmz0uq0t29-leadguard-istochniki> |
+| LeadGuard — безопасность | столбчатый чарт | `iyrzmhcvsygy1` | <https://datalens.ru/wizard/iyrzmhcvsygy1-leadguard-bezopasnost> |
 | **LeadGuard — доставка лидов** | дашборд | `aqg78lgimfa6t` | <https://datalens.ru/aqg78lgimfa6t-leadguard-dostavka-lidov> |
 
-Скриншоты дашборда: [`datalens-dashboard.png`](datalens-dashboard.png)
+Скриншоты: дашборд — [`datalens-dashboard.png`](datalens-dashboard.png)
 (первая сборка) и [`datalens-dashboard-2026-12-02.png`](datalens-dashboard-2026-12-02.png)
-(после ручного обновления; на обоих три чарта и KPI-текст).
+(после ручного обновления; на обоих три чарта и KPI-текст); чарт безопасности —
+[`datalens-security-2026-12-02.png`](datalens-security-2026-12-02.png).
 
 ## 3. Загруженный снимок
 
@@ -48,6 +52,12 @@ quality.csv:        8 rows
 leads.csv:        400 rows
 skipped security: HTTP 403 (у роли owner нет audit.read)
 ```
+
+Позже (2026-12-02) снимок `20261202T085607Z` собран с отдельной ролью
+`security` (`--security-login`) и содержит все шесть CSV, включая
+`security.csv` (10 строк); `skipped` пуст, `manifest.json` фиксирует
+`security_login: security`. Именно этот файл публикуется в подключение
+`9pf4vqznpqv0s` (см. §5).
 
 SHA-256 `summary.csv` — `0e1c695e…66fc80a8`, `daily_series.csv` —
 `ad07c531…25e93fb5` (полностью в `manifest.json`; CSV в Git не коммитятся).
@@ -81,11 +91,14 @@ estimated_at_risk_rub=162800.0  cpl_rub=1850.0
 ## 5. Ручное обновление 2026-12-02
 
 Снимок `20261202T083204Z` (период 2026-11-02 → 2026-12-02) загружен в то же
-подключение. Использовался путь **… → Заменить** для каждого из пяти файлов,
+подключение. Использовался путь **… → Заменить** для каждого из файлов,
 затем **Сохранить изменения**; кнопка стала неактивной. Попытка добавить файлы
 через **Загрузить файлы** ожидаемо завершилась ошибкой
 `Data source title conflicts with another source` — этот путь для планового
-обновления не используется.
+обновления не используется. Снимок `20261202T085607Z` добавил `security.csv`;
+после этого в подключении шесть файлов. По `security.csv` создан датасет
+`LeadGuard security` (`4kdl1rgu15yun`) и чарт «LeadGuard — безопасность»
+(`iyrzmhcvsygy1`).
 
 ```text
 total=394  delivered=306  failed=22  unknown=56  manual_review=10
@@ -103,10 +116,10 @@ sources: 197 + 197 = 394; delivered 153 + 153 = 306
 |---|---|---|
 | Живое подключение к PostgreSQL | **BLOCKED** | БД слушает loopback; публикация порта нарушает N01/N02; managed PostgreSQL не в бюджете |
 | Автоматическое обновление | **NOT RUN** | Yandex Query отключён 01.12.2026; официальный Files-коннектор не имеет API/расписания; планового обновления нет |
-| Ручное обновление CSV | **DONE** | 2026-12-02 заменены 5 файлов через **Заменить**, дашборд пересчитан и сохранён; числа сверены с API |
+| Ручное обновление CSV | **DONE** | 2026-12-02 заменены все файлы (6, включая `security.csv`) через **Заменить**, дашборд пересчитан и сохранён; числа сверены с API |
 | Совместный доступ | **BLOCKED** | Бесплатный тариф — одно место; публичной ссылки без авторизации нет |
-| `summary.csv` как датасет | PARTIAL | Заголовок `metric,value` не распознан, поля `field1/field2`; датасет сырой, в чартах не используется |
-| `security.csv` | PARTIAL | Нужен `audit.read`; у `owner` его нет, блок пропущен и зафиксирован в манифесте |
+| `summary.csv` как датасет | **DONE** | Поля отображаются как `metric`/`value`; фильтр по умолчанию `metric NE (metric)` отбрасывает заголовок; сохранено и проверено перезагрузкой |
+| `security.csv` | **DONE** | Снимается ролью `security` (`audit.read`), датасет `4kdl1rgu15yun` и чарт `iyrzmhcvsygy1` созданы |
 | ПДн | OK | Данные синтетические; в `leads.csv` только технические поля |
 
 **Итог:** DataLens подключён и дашборд собран; ограничение — ручное обновление

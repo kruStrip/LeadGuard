@@ -129,14 +129,39 @@ leads.csv         5ca612c562d5c642a1bd9afe0837ab033c0d2d1387741d4231d185a2dcc5a7
 доставленных, 77,7%; KPI-текст обновлён вручную и дашборд сохранён.
 Скриншот — [`datalens-dashboard-2026-12-02.png`](datalens-dashboard-2026-12-02.png).
 
+### Снимок с `security.csv` — `20261202T085607Z`
+
+Скрипт запущен с отдельной ролью `security` (`--security-login security`,
+пароль через `LEADGUARD_SECURITY_PASSWORD`). Результат:
+
+```text
+snapshot: datalens-snapshot/20261202T085607Z
+  summary.csv: 19 rows
+  daily_series.csv: 30 rows
+  errors.csv: 5 rows
+  sources.csv: 2 rows
+  quality.csv: 8 rows
+  leads.csv: 396 rows
+  security.csv: 10 rows
+  skipped: (пусто)
+```
+
+`manifest.json` фиксирует `security_login: security`. `security.csv` содержит
+`metric,value` со строками вида `actions.leads.exported.success=4`,
+`actions.auth.login.success=2`, `denied_or_error=1` — только имена действий и
+результатов, без ПДн. Файл добавлен в подключение шестым; по нему создан
+датасет `LeadGuard security` (`4kdl1rgu15yun`) и чарт «LeadGuard —
+безопасность» (`iyrzmhcvsygy1`). Скриншот —
+[`datalens-security-2026-12-02.png`](datalens-security-2026-12-02.png).
+
 ## 6. Что сделано и что осталось
 
 | Пункт | Статус | Комментарий |
 |---|---|---|
-| CSV-снимок | **DONE** | `20261201T205254Z` и повторный `20261202T083204Z`, манифесты с числом строк и SHA-256 |
-| Датасеты/чарты/дашборд DataLens | **DONE** | см. [`datalens-workbook.md`](datalens-workbook.md) |
+| CSV-снимок | **DONE** | `20261201T205254Z`, `20261202T083204Z` и `20261202T085607Z` (с `security.csv`), манифесты с числом строк и SHA-256 |
+| Датасеты/чарты/дашборд DataLens | **DONE** | 5 датасетов, 4 чарта, дашборд — см. [`datalens-workbook.md`](datalens-workbook.md) |
 | Живое подключение DataLens к PostgreSQL | **BLOCKED** | БД слушает loopback; публикация порта нарушает закрытый контур; managed PostgreSQL не в бюджете |
-| `security.csv` для роли `owner` | **PARTIAL** | Нужен `audit.read`; скрипт честно пропускает блок и пишет причину в манифест |
+| `security.csv` для роли `owner` | **N/A** | У `owner` нет `audit.read` by design; блок снимается ролью `security` через `--security-login`, `skipped` пуст |
 | Автоматическое/плановое обновление | **NOT RUN** | Yandex Query отключён; обновление — ручная перезагрузка CSV, расписания нет |
 
 **Итог:** F09 — **DONE (с ограничением)**: BI-формулы, API/UI, CSV-снимок и

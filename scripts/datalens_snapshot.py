@@ -9,7 +9,9 @@ an analyst uploads to DataLens as a dataset.
 This script logs in as a read-only operator, pulls the same aggregates the
 analytics API and UI render, and writes them as flat CSV files plus a manifest
 with row counts and SHA-256 checksums. It never prints credentials or the CSRF
-token and it never writes ingestion traffic.
+token and it never writes ingestion traffic. The security block needs
+``audit.read``, which the owner role does not hold by design, so a separate
+``--security-login`` identity is used only for ``security.csv``.
 
 Usage:
     scripts/datalens_snapshot.py --password "$LEADGUARD_PASSWORD" \
@@ -76,48 +78,65 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", default="http://127.0.0.1:8000")
-    parser.add_argument("--login", default="owner")
-    parser.add_argument("--password", default=os.environ.get("LEADGUARD_PASSWORD", ""))
-    parser.add_argument("--days", type=int, default=30, choices=range(1, 91))
-    parser.add_argument("--out", default="")
-    args = parser.parse_args()
-
-    if not args.password:
-        parser.error("--password or LEADGUARD_PASSWORD is required")
-    base_url = args.base_url.rstrip("/")
-
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out_dir = Path(args.out) if args.out else Path("datalens-snapshot") / stamp
-    out_dir.mkdir(parents=True, exist_ok=True)
-
+def _login(base_url: str, login: str, password: str) -> tuple[urllib.request.OpenerDirector, str]:
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-    body = json.dumps({"login": args.login, "password": args.password}).encode("utf-8")
+    body = json.dumps({"login": login, "password": password}).encode("utf-8")
     login_request = urllib.request.Request(
         f"{base_url}/api/v1/auth/login",
         data=body,
         headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
     )
+    with opener.open(login_request, timeout=30) as response:
+        payload = json.loads(response.read())
+    return opener, payload["user"]["csrf_token"]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--login", default="owner")
+    parser.add_argument("--password", default=os.environ.get("LEADGUARD_PASSWORD", ""))
+    parser.add_argument(
+        "--security-login",
+        default="security",
+        help="identity with audit.read used only for security.csv",
+    )
+    parser.add_argument(
+        "--security-password",
+        default=os.environ.get("LEADGUARD_SECURITY_PASSWORD", ""),
+        help="password for --security-login; defaults to --password",
+    )
+    parser.add_argument("--days", type=int, default=30, choices=range(1, 91))
+    parser.add_argument("--out", default="")
+    args = parser.parse_args()
+
+    if not args.password:
+        parser.error("--password or LEADGUARD_PASSWORD is required")
+    args.security_password = args.security_password or args.password
+    base_url = args.base_url.rstrip("/")
+
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    out_dir = Path(args.out) if args.out else Path("datalens-snapshot") / stamp
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     try:
-        with opener.open(login_request, timeout=30) as response:
-            payload = json.loads(response.read())
+        opener, csrf = _login(base_url, args.login, args.password)
     except urllib.error.HTTPError as exc:
         print(f"login failed: HTTP {exc.code}", file=sys.stderr)
         return 1
-    csrf = payload["user"]["csrf_token"]
+    except urllib.error.URLError as exc:
+        print(f"login failed: {exc.reason}", file=sys.stderr)
+        return 1
 
     skipped: dict[str, str] = {}
 
-    def fetch(name: str) -> dict[str, Any]:
+    def fetch(name: str, *, opener=opener, csrf=csrf) -> dict[str, Any]:
         path = f"/api/v1/analytics/{name}?days={args.days}"
         try:
             return json.loads(_request(opener, base_url, path, csrf=csrf))
         except urllib.error.HTTPError as exc:
-            # A read-only operator may lack audit.read for the security block.
             skipped[name] = f"HTTP {exc.code}"
             return {}
 
@@ -125,6 +144,24 @@ def main() -> int:
     series = fetch("series")
     quality = fetch("quality")
     security = fetch("security")
+    security_login: str | None = None
+    if security:
+        security_login = args.login
+    else:
+        # The owner role has no audit.read by design; a security-role identity
+        # may be supplied separately so security.csv stays honest and populated.
+        try:
+            sec_opener, sec_csrf = _login(
+                base_url, args.security_login, args.security_password
+            )
+        except (urllib.error.HTTPError, urllib.error.URLError) as exc:
+            code = getattr(exc, "code", None)
+            skipped["security"] = f"security login failed: HTTP {code}" if code else "security login failed"
+        else:
+            security = fetch("security", opener=sec_opener, csrf=sec_csrf)
+            if security:
+                security_login = args.security_login
+                skipped.pop("security", None)
 
     files: list[Path] = []
     counts: dict[str, int] = {}
@@ -155,17 +192,24 @@ def main() -> int:
     )
     files.append(sources_path)
 
-    for name, key, payload_dict in (
-        ("quality.csv", "quality", quality),
-        ("security.csv", "security", security),
-    ):
-        if not payload_dict:
-            continue
+    if quality:
         flat = []
-        _flatten("", payload_dict, flat)
+        _flatten("", quality, flat)
         rows = [{"metric": key, "value": value} for key, value in flat]
-        path = out_dir / name
-        counts[name] = _write_rows(path, ["metric", "value"], rows)
+        path = out_dir / "quality.csv"
+        counts["quality.csv"] = _write_rows(path, ["metric", "value"], rows)
+        files.append(path)
+
+    if security:
+        security_rows: list[dict[str, Any]] = [
+            {"metric": f"actions.{item['action']}.{item['result']}", "value": item["count"]}
+            for item in security.get("actions") or []
+        ]
+        security_rows.append(
+            {"metric": "denied_or_error", "value": security.get("denied_or_error", 0)}
+        )
+        path = out_dir / "security.csv"
+        counts["security.csv"] = _write_rows(path, ["metric", "value"], security_rows)
         files.append(path)
 
     leads_csv = _request(
@@ -185,6 +229,7 @@ def main() -> int:
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "base_url": base_url,
         "login": args.login,
+        "security_login": security_login,
         "days": args.days,
         "row_counts": counts,
         "skipped": skipped,

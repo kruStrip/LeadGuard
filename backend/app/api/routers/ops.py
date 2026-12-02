@@ -534,6 +534,26 @@ def document_reject(
     return {"document": document_json(doc)}
 
 
+@api.delete("/documents/{document_id}", tags=["documents"])
+def document_delete(
+    document_id: uuid.UUID,
+    request: Request,
+    auth: AuthContext = Depends(csrf_checked_auth),
+    db: Session = Depends(get_db),
+) -> dict:
+    auth.principal.require("documents.delete")
+    doc = documents.delete_document(
+        db,
+        company_id=auth.require_company(),
+        document_id=document_id,
+        actor_id=auth.user.id,
+        ip=client_ip(request),
+    )
+    payload = document_json(doc)
+    db.commit()
+    return {"deleted": True, "document": payload}
+
+
 @api.get("/documents/{document_id}/download", tags=["documents"])
 def document_download(
     document_id: uuid.UUID,
