@@ -55,6 +55,14 @@
                           <button type="submit" class="button button-ghost button-small">Проверить</button>
                         </form>
                       {% endif %}
+                    {% endif %}
+                    {% if 'documents.delete' in permissions %}
+                      <form method="post" action="/app/documents/{{ doc.id }}/delete" class="inline-form" data-confirm="Удалить документ без возможности восстановления?">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="button button-danger button-small">Удалить</button>
+                      </form>
+                    {% endif %}
+                    {% if 'documents.write' in permissions %}
                       {% if doc.status != 'REJECTED' %}
                         <form method="post" action="/app/documents/{{ doc.id }}/reject" class="inline-form reject-form" data-confirm="Отклонить документ?">
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -62,12 +70,6 @@
                           <button type="submit" class="button button-danger button-small">Отклонить</button>
                         </form>
                       {% endif %}
-                    {% endif %}
-                    {% if 'documents.delete' in permissions %}
-                      <form method="post" action="/app/documents/{{ doc.id }}/delete" class="inline-form" data-confirm="Удалить документ без возможности восстановления?">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <button type="submit" class="button button-danger button-small">Удалить</button>
-                      </form>
                     {% endif %}
                   </div>
                 </td>

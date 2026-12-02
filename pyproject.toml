@@ -38,7 +38,7 @@ package-dir = { "" = "backend" }
 packages = ["app", "app.core", "app.db", "app.api", "app.api.routers", "app.modules", "app.adapters", "app.adapters.crm", "app.workers", "app.web", "app.modules.identity", "app.modules.tenancy", "app.modules.sources", "app.modules.ingestion", "app.modules.delivery", "app.modules.reconciliation", "app.modules.incidents", "app.modules.documents", "app.modules.analytics", "app.modules.agents", "app.modules.audit", "app.modules.notifications", "app.modules.monitoring", "app.modules.demo", "app.modules.events", "app.modules.outbox", "app.modules.diagnostics", "app.modules.leads"]
 
 [tool.setuptools.package-data]
-"app.web" = ["templates/*.html", "static/*.css", "static/*.js"]
+"app.web" = ["templates/*.html", "static/*.css", "static/*.js", "static/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
