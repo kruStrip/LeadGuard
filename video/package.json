@@ -1,0 +1,22 @@
+{
+  "name": "leadguard-demo-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LeadGuard SaaS product demo built with Remotion",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts LeadGuardDemo out/leadguard-demo.mp4 --codec=h264 --crf=18 --audio-codec=aac --concurrency=5 --timeout=120000",
+    "still": "remotion still src/index.ts LeadGuardDemo"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.432",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "remotion": "4.0.432"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.10",
+    "@types/react-dom": "19.1.7",
+    "typescript": "5.9.2"
+  }
+}

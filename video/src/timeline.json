@@ -1,0 +1,66 @@
+{
+  "fps": 60,
+  "totalFrames": 10237,
+  "scenes": [
+    {
+      "id": "intro",
+      "startFrame": 0,
+      "durationInFrames": 519,
+      "audio": "audio/intro.wav"
+    },
+    {
+      "id": "problem",
+      "startFrame": 519,
+      "durationInFrames": 1125,
+      "audio": "audio/problem.wav"
+    },
+    {
+      "id": "value",
+      "startFrame": 1644,
+      "durationInFrames": 798,
+      "audio": "audio/value.wav"
+    },
+    {
+      "id": "flow",
+      "startFrame": 2442,
+      "durationInFrames": 1500,
+      "audio": "audio/flow.wav"
+    },
+    {
+      "id": "timeout",
+      "startFrame": 3942,
+      "durationInFrames": 1140,
+      "audio": "audio/timeout.wav"
+    },
+    {
+      "id": "ui",
+      "startFrame": 5082,
+      "durationInFrames": 1020,
+      "audio": "audio/ui.wav"
+    },
+    {
+      "id": "alerts",
+      "startFrame": 6102,
+      "durationInFrames": 1140,
+      "audio": "audio/alerts.wav"
+    },
+    {
+      "id": "infra",
+      "startFrame": 7242,
+      "durationInFrames": 1245,
+      "audio": "audio/infra.wav"
+    },
+    {
+      "id": "bi",
+      "startFrame": 8487,
+      "durationInFrames": 1095,
+      "audio": "audio/bi.wav"
+    },
+    {
+      "id": "outro",
+      "startFrame": 9582,
+      "durationInFrames": 655,
+      "audio": "audio/outro.wav"
+    }
+  ]
+}
