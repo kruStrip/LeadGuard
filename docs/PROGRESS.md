@@ -140,11 +140,12 @@
 - Analytics API: summary, series, quality, security; SQL-контроль знаменателей и пустых выборок.
 - `scripts/load_test.py`: локально 200/200 успешных запросов, 10 конкурентных, p95 **157.3 мс**, p99 191.4 мс, 72.78 rps; на VM — 200/200, p95 **180.8 мс**, 85.88 rps.
 - CSV-снимок `scripts/datalens_snapshot.py` (`20261201T205254Z`): summary 19, daily 30, errors 5, sources 2, quality 8, leads 400; `security.csv` пропущен (у роли `owner` нет `audit.read`).
+- Повторный снимок (`20261202T083204Z`, период 02.11–02.12): summary 19, daily 30, errors 5, sources 2, quality 8, leads 396; 5 файлов заменены в подключении через **Заменить**, дашборд и KPI сохранены (`394/306`, 77,7%).
 - DataLens: CSV-подключение («Файлы»), 4 датасета, 3 чарта, KPI-виджет и дашборд «LeadGuard — доставка лидов» (`aqg78lgimfa6t`), организация `organization-typhoon-375`, workbook «LeadGuard BI» (`6mc0mzde5m0yp`).
-- DataLens активирован без платёжного аккаунта: 15-дневный триал, затем одно бесплатное место. Плановое обновление невозможно (Yandex Query отключён 2026-12-01), обновление — ручная перезагрузка CSV.
-- Сверка: `308 / 396 = 0,7778`, `22 + 56 + 10 = 88`, серия и разрез по источникам сходятся со сводкой.
+- DataLens активирован без платёжного аккаунта: 15-дневный триал, затем одно бесплатное место. Плановое обновление невозможно (Yandex Query отключён 2026-12-01, у Files-коннектора нет API/расписания), обновление — ручная замена CSV.
+- Сверка: `306 / 394 = 0,7766`, `22 + 56 + 10 = 88`, серия и разрез по источникам сходятся со сводкой.
 
-**Доказательства:** `docs/evidence/datalens-workbook.md`, `docs/evidence/datalens-snapshot.md`, `docs/evidence/datalens-dashboard.png`.
+**Доказательства:** `docs/evidence/datalens-workbook.md`, `docs/evidence/datalens-snapshot.md`, `docs/evidence/datalens-dashboard.png`, `docs/evidence/datalens-dashboard-2026-12-02.png`.
 
 ## Этап 9 — ИИ-агенты
 

@@ -90,11 +90,50 @@ by_status: DELIVERED=308  FAILED=22  UNKNOWN=56  MANUAL_REVIEW=10
 Это те же числа, что отдают UI `/app/analytics` и API, поэтому загруженный в
 DataLens датасет даёт идентичные KPI.
 
-## 5. Что сделано и что осталось
+## 5. Повторный снимок и ручное обновление 2026-12-02
+
+Повторный прогон того же скрипта: `20261202T083204Z`, период
+2026-11-02 → 2026-12-02.
+
+```text
+snapshot: datalens-snapshot/20261202T083204Z
+  summary.csv: 19 rows
+  daily_series.csv: 30 rows
+  errors.csv: 5 rows
+  sources.csv: 2 rows
+  quality.csv: 8 rows
+  leads.csv: 396 rows
+  skipped security: HTTP 403
+```
+
+```text
+total=394  delivered=306  failed=22  unknown=56  manual_review=10
+delivery_rate=0.7766497461928934 (77,7%)
+sources: 197 + 197 = 394; delivered 153 + 153 = 306; problem 44 + 44 = 88
+```
+
+SHA-256 снимка:
+
+```text
+summary.csv       4e8f6812dc64bb4fd846b0cbb7403025c2e61d963c7c000cfaebbf27f23a7516
+daily_series.csv  0b9ddbf778bd5dd7ab14e2be7175102dbe56907b0d33de4782e6f539e900f355
+errors.csv        10631071ff8d7767e08dead06ec4d6d667aaf392e7f866aa8399e7784809f521
+sources.csv       2fb79c90d2402e90c3513a50a6d90a6741d4e0e55ad8d5315921803a1cf955ca
+leads.csv         5ca612c562d5c642a1bd9afe0837ab033c0d2d1387741d4231d185a2dcc5a7a4
+```
+
+Пять файлов заменены в подключении `9pf4vqznpqv0s` через меню **Заменить**
+(не через «Загрузить файлы»: добавление одноимённого файла даёт
+`Data source title conflicts with another source`). После **Сохранить
+изменения** дашборд показал 02.11.2026 → 02.12.2026, 394 лида, 306
+доставленных, 77,7%; KPI-текст обновлён вручную и дашборд сохранён.
+Скриншот — [`datalens-dashboard-2026-12-02.png`](datalens-dashboard-2026-12-02.png).
+
+## 6. Что сделано и что осталось
 
 | Пункт | Статус | Комментарий |
 |---|---|---|
-| CSV-снимок | **DONE** | `20261201T205254Z`, манифест с числом строк и SHA-256 |
+| CSV-снимок | **DONE** | `20261201T205254Z` и повторный `20261202T083204Z`, манифесты с числом строк и SHA-256 |
 | Датасеты/чарты/дашборд DataLens | **DONE** | см. [`datalens-workbook.md`](datalens-workbook.md) |
 | Живое подключение DataLens к PostgreSQL | **BLOCKED** | БД слушает loopback; публикация порта нарушает закрытый контур; managed PostgreSQL не в бюджете |
 | `security.csv` для роли `owner` | **PARTIAL** | Нужен `audit.read`; скрипт честно пропускает блок и пишет причину в манифест |
