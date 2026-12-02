@@ -17,7 +17,7 @@
 | 6 | Пользовательский интерфейс | DONE (локально) | 20 шаблонов, 22 E2E-теста, CSP |
 | 7 | Документы и автоматизация | DONE (S3 в production) | storage adapter, quarantine, checks, приватный бакет + Lockbox |
 | 8 | Наблюдаемость и BI | DONE (DataLens с ручным обновлением) | `/metrics`, Prometheus на VM, алерты, analytics API, дашборд DataLens |
-| 9 | ИИ-агенты | DONE (детерминированный + адаптер GigaChat), PARTIAL (живой вызов) | 5 ролей, read-only tools, 10 unit-тестов, GigaChat-нарратор |
+| 9 | ИИ-агенты | DONE (детерминированный + живой GigaChat) | 5 ролей, read-only tools, 10 unit-тестов, GigaChat-2 narration |
 | 10 | Развёртывание в Yandex Cloud | DONE | VM `leadguard-app-a`, smoke/load/restore drill; расходы 12,23 ₽ покрыты грантом |
 | 11 | Безопасность, восстановление, IaC | DONE (локально + VM) | security-тесты, auto backup + restore, hardening, Terraform |
 | 12 | Тестирование и приёмка | DONE | 215 passed локально; p95 180.8 мс; failure drill PASS; ZAP FAIL-NEW 0; matrix F/N |
@@ -148,7 +148,7 @@
 
 ## Этап 9 — ИИ-агенты
 
-**Статус:** DONE для детерминированного адаптера; адаптер GigaChat готов, живой вызов — BLOCKED до ключа в Lockbox.
+**Статус:** DONE; детерминированный адаптер и живой вызов GigaChat подтверждены.
 
 - Пять ролей: бизнес-аналитик, системный администратор, контролёр качества, специалист ИБ, помощник руководителя.
 - Только read-only tenant-scoped инструменты; лимит вызовов; аудит каждого запуска, включая отказ.
@@ -157,7 +157,8 @@
 - Облачная модель может только пересказывать проверенные результаты, не менять статусы; таймаут, лимит токенов и отсутствие инструментов у модели.
 - Русский Trusted Root CA установлен в `/etc/leadguard/russian_trusted_root_ca.pem` (2 сертификата, SHA-256 `6b0878ae…74c7`), TLS до `api.giga.chat` и OAuth-хоста проверен.
 - Egress TCP 9443 к `185.157.96.243/32` добавлен в Terraform (`var.gigachat_oauth_cidr`); после apply OAuth отвечает HTTP 415 без тела запроса.
-- `AI_BACKEND=deterministic` в production; переключение на `gigachat` — после создания секрета `leadguard-gigachat` с ключом `auth_key`.
+- Секрет `leadguard-gigachat` (ключ `auth_key`) создан; `AI_BACKEND=gigachat`, `GIGACHAT_MODEL=GigaChat-2`, `GIGACHAT_CA_BUNDLE=/etc/leadguard/russian_trusted_root_ca.pem`.
+- Живой прогон 2026-12-02: агент `quality_controller`, `status=OK`, `model=gigachat`, русский AI-блок; первый `404` из-за дефолтной модели `GigaChat` (её нет в каталоге `api.giga.chat`) исправлен на `GigaChat-2`. Протокол — `docs/evidence/gigachat-live.md`.
 - Тесты: `tests/unit/test_agents.py` (10), `tests/unit/test_ai_narrator.py`.
 
 ## Этап 10 — развёртывание в Yandex Cloud
@@ -190,7 +191,7 @@
 - `APP_ENV=production`, `APP_COOKIE_SECURE=true`, `APP_BASE_URL=https://leadguard.kotelnikova-ek.ru`; API/PostgreSQL остаются на loopback.
 - `scripts/public_smoke.sh` — `PUBLIC SMOKE TEST PASSED`; вход демо-пользователем и `/app` проверены по HTTPS. Протокол — `docs/evidence/public-tls.md`.
 
-**Ограничения:** managed PostgreSQL и Monium не созданы; DataLens подключён, но обновление CSV ручное (`docs/evidence/datalens-workbook.md`); AutoSSH — проверенный шаблон без включения; Alertmanager отсутствует, но внешний watchdog в Cloud Functions наблюдает полный отказ VM; WAL/PITR и RPO ≈ 1 мин настроены; живой вызов GigaChat ждёт ключ в Lockbox.
+**Ограничения:** managed PostgreSQL и Monium не созданы; DataLens подключён, но обновление CSV ручное (`docs/evidence/datalens-workbook.md`); AutoSSH — проверенный шаблон без включения; Alertmanager отсутствует, но внешний watchdog в Cloud Functions наблюдает полный отказ VM; WAL/PITR и RPO ≈ 1 мин настроены; живой вызов GigaChat выполнен (`docs/evidence/gigachat-live.md`), устойчивость к длительному сбою провайдера подтверждается только fallback и unit-тестами.
 
 ## Этап 11 — безопасность, восстановление, IaC
 
@@ -256,7 +257,7 @@ ZAP baseline (public)             → FAIL-NEW 0, WARN-NEW 4, PASS 64
 S3 documents (public API)         → upload 200 → ACCEPTED → download 200, SHA-256 match
 ```
 
-Непроверенное честно помечено: managed-backup и RPO near-zero на managed — NOT RUN/BLOCKED; AutoSSH — шаблон без применения (для публичного веба не нужен); публичный TLS и production-режим — DONE 2026-12-01 (`docs/evidence/public-tls.md`); внешний watchdog за полным отказом VM — DONE 2026-12-01 (`docs/evidence/external-watchdog.md`); WAL/PITR — DONE, RPO ≈ 1 мин (`docs/evidence/pitr.md`); S3-бэкенд документов — DONE (`docs/evidence/s3-documents.md`); ZAP baseline — DONE (`docs/evidence/zap-baseline.md`); живой вызов GigaChat — BLOCKED до ключа в Lockbox. Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
+Непроверенное честно помечено: managed-backup и RPO near-zero на managed — NOT RUN/BLOCKED; AutoSSH — шаблон без применения (для публичного веба не нужен); публичный TLS и production-режим — DONE 2026-12-01 (`docs/evidence/public-tls.md`); внешний watchdog за полным отказом VM — DONE 2026-12-01 (`docs/evidence/external-watchdog.md`); WAL/PITR — DONE, RPO ≈ 1 мин (`docs/evidence/pitr.md`); S3-бэкенд документов — DONE (`docs/evidence/s3-documents.md`); ZAP baseline — DONE (`docs/evidence/zap-baseline.md`); живой вызов GigaChat — DONE 2026-12-02 (`docs/evidence/gigachat-live.md`). Реальная amoCRM проверена доставкой и сверкой сделки `16828203`.
 
 ## Этап 13 — документация и защита
 
@@ -277,7 +278,7 @@ S3 documents (public API)         → upload 200 → ACCEPTED → download 200, 
 
 ## Известные проблемы и следующий шаг
 
-1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Публичный TLS и production-режим (`APP_ENV=production`) включены 2026-12-01. Внешний watchdog за полным отказом VM развёрнут (`docs/evidence/external-watchdog.md`); WAL-архивирование и PITR выполнены, RPO ≈ 1 мин (`docs/evidence/pitr.md`); S3-бэкенд документов и DataLens подключены. Осталось: managed PostgreSQL, живой вызов GigaChat (нужен ключ в Lockbox) и AutoSSH (для публичного веба не нужен).
+1. **Yandex Cloud** — контур развёрнут; smoke/load/restore drill, автоматический backup с off-site копией, мониторинг, Telegram-алерты и аварийные учения выполнены. Публичный TLS и production-режим (`APP_ENV=production`) включены 2026-12-01. Внешний watchdog за полным отказом VM развёрнут (`docs/evidence/external-watchdog.md`); WAL-архивирование и PITR выполнены, RPO ≈ 1 мин (`docs/evidence/pitr.md`); S3-бэкенд документов, DataLens и живой вызов GigaChat подтверждены (`docs/evidence/gigachat-live.md`). Осталось: managed PostgreSQL и AutoSSH (для публичного веба не нужен).
 2. **amoCRM** — подключена внешней интеграцией и проверена: токен, `check_connection`, доставка и сверка сделки `16828203`. Дубликат интеграции удалён, тестовая сделка оставлена как доказательство; вебхуки и полный API не покрыты.
 3. **N02** — PASS локально и на VM (p95 157.3 / 180.8 мс, 200/200 ok).
 4. **N03/F10** — PASS: restore drill, автоматический backup и восстановление из off-site копии проверены (`OFFSITE_RESTORE_VERIFIED`); отказ API/БД обнаружен ≤3 мин, readiness 503 через ~100 мс, RTO 1 с на 532 KB. Managed RPO near-zero не подтверждён (managed не оплачивается); AutoSSH — шаблон без применения.

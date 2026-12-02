@@ -127,7 +127,7 @@
 - GigaChat: OAuth-ключ только в Lockbox; TLS проверяется по русскому Trusted Root CA; модель не получает инструментов и не может менять данные.
 - Промпт запрещает модели добавлять факты вне переданного JSON; ответ ограничен по длине.
 
-**Проверено:** `tests/unit/test_agents.py` (10), `tests/unit/test_ai_narrator.py`, включая prompt injection и запрещённые действия. Живой вызов GigaChat — BLOCKED до появления ключа в Lockbox.
+**Проверено:** `tests/unit/test_agents.py` (10), `tests/unit/test_ai_narrator.py`, включая prompt injection и запрещённые действия. Живой вызов GigaChat — DONE 2026-12-02: `AI_BACKEND=gigachat`, модель `GigaChat-2`, `status=OK`, `model=gigachat`, русский AI-блок только по проверенным фактам (`docs/evidence/gigachat-live.md`).
 
 ## 10. База данных и права
 
@@ -165,7 +165,7 @@
 - Нет антивируса и полноценного DLP.
 - Нет публичного WAF/IDS; контур открыт только веб-слоем 80/443.
 - Managed PostgreSQL не используется; RPO/RTO на managed не измерялись.
-- Живой вызов GigaChat не выполнен: нет ключа в Lockbox; работает детерминированный адаптер.
+- Живой вызов GigaChat выполнен; при сбое провайдера приложение деградирует к детерминированному ответу (проверено unit-тестами, не длительным отказом).
 - DataLens обновляется ручной перезагрузкой CSV (Yandex Query отключён).
 - Соответствие 152-ФЗ не заявляется.
 - Аудит зависимостей и полный пентест не проводились; ZAP baseline — только пассивная проверка (`docs/evidence/zap-baseline.md`).

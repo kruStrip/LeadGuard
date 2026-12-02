@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     gigachat_auth_key: str = ""
     gigachat_scope: str = "GIGACHAT_API_PERS"
     gigachat_ca_bundle: str = ""
-    gigachat_model: str = "GigaChat"
+    gigachat_model: str = "GigaChat-2"
 
     demo_lab_enabled: bool = True
     source_simulator_url: str = "http://127.0.0.1:8200"
