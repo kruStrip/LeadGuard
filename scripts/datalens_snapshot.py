@@ -196,8 +196,8 @@ def main() -> int:
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"snapshot: {out_dir}")
-    for name, rows in counts.items():
-        print(f"  {name}: {rows} rows")
+    for name, row_count in counts.items():
+        print(f"  {name}: {row_count} rows")
     for name, reason in skipped.items():
         print(f"  skipped {name}: {reason}")
     print(f"  manifest.json: {out_dir / 'manifest.json'}")
