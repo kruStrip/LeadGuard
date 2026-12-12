@@ -1,0 +1,32 @@
+[Unit]
+Description=Second application for the LeadGuard VM (course assignment)
+Documentation=https://github.com/kruStrip/LeadGuard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=secondapp
+Group=secondapp
+WorkingDirectory=/opt/secondapp
+Environment=PYTHONUNBUFFERED=1
+Environment=SECONDAPP_HOST=127.0.0.1
+Environment=SECONDAPP_PORT=8001
+ExecStart=/usr/bin/python3 /opt/secondapp/app.py
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target
